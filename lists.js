@@ -14,7 +14,7 @@ function activateList(id,persist=true){
   starred=new Set(activeList()?.items.map(i=>i.key));
   if(persist)put('activeList',activeId);
   const label=activeList()?.name;
-  $('targetName').textContent=label||'My lists';
+  $('targetName').textContent=label||'My List';
   $('targetList').title=label?'My lists · Stars add to '+label:'My lists · Choose or create a list';
   $('targetList').setAttribute('aria-label',$('targetList').title);
   $('targetList').classList.toggle('hasList',!!label);
@@ -66,6 +66,23 @@ function chooseTarget(){
   const active=options.querySelector('[aria-pressed=true]');
   options.scrollTop=active?active.parentElement.offsetTop:0;
 }
+// The optional file tools load after the first grid. A very early click
+// can still open the dialog while that script is downloading.
+function openTransfers(){
+  if(typeof transferHome==='function')return transferHome();
+  show('<div class="copy entry"><h2 id="dt">Import / Export</h2><p id="loadingTransfer">Loading file tools…</p></div>');
+  const el=$('loadingTransfer'),script=$('transferScript');
+  const ready=()=>{
+    if(!el.isConnected||!$('detail').open)return;
+    if(typeof transferHome==='function')transferHome();
+    else el.textContent='Reload this page to try loading the file tools again.';
+  };
+  if(document.readyState==='complete')ready();
+  else{
+    script.addEventListener('load',ready,{once:true});
+    script.addEventListener('error',ready,{once:true});
+  }
+}
 function initListMenu(){
   window.addEventListener('resize',positionListMenu);
   $('listOptions').onclick=e=>{
@@ -77,6 +94,7 @@ function initListMenu(){
   };
   $('newTarget').onclick=()=>{closeListMenu(true);filmListForm(false,{})};
   $('lists').onclick=()=>closeListMenu(true);
+  $('transferLists').onclick=()=>{closeListMenu(true);openTransfers()};
   document.addEventListener('focusin',e=>{
     if(!e.target.closest('#targetList,#listPanel'))closeListMenu();
   });
@@ -165,7 +183,7 @@ function listNote(f){
   if(!item)return '';
   const score=item.rating?'<b>'+item.rating+'/10</b> ':'';
   return '<button class="review" data-review="'+f.n+'" aria-label="Review '+esc(f.t)+'">'+
-    (score||item.review?'<span>'+score+esc(item.review||'Edit review')+'</span>':icon('plus')+'Review')+'</button>';
+    (score||item.review?'<span>'+score+esc(item.review||'Edit review')+'</span>':icon('plus')+'Rate &amp; review')+'</button>';
 }
 function openList(id){
   switchView('list',id);
@@ -177,7 +195,11 @@ function changeListPosition(n,to,focus){
   items.splice(to-1,0,items.splice(from-1,1)[0]);
   if(!replaceList({...l,items}))return;
   render(true);
-  if(focus)$('main').querySelector('[data-position="'+n+'"]')?.focus();
+  if(focus){
+    const index=results.indexOf(calendar[n]);
+    if(index>=shown)loadMore(index+1);
+    $('main').querySelector('[data-position="'+n+'"]')?.focus();
+  }
   $('status').textContent=calendar[n].t+' moved to position '+to;
 }
 function nameField(value=''){
@@ -208,8 +230,8 @@ function filmListForm(edit=false,quick=null){
       setTarget(next.id);
       if(!edit)tell((film?'Added to ':'Active list · ')+name,'View list',()=>openList(next.id));
     }else{
-      openList(next.id);
-      pickMovies();
+      activateList(next.id);
+      browseForList();
     }
   };
   if(edit)$('deleteList').onclick=()=>{
@@ -225,41 +247,22 @@ function filmListForm(edit=false,quick=null){
     };
   };
 }
-function pickMovies(){
-  const l=currentList();
-  show('<div class="copy entry picker"><h2 id="dt">Add to '+esc(l.name)+'</h2><input id="pickSearch" type="search" placeholder="Search by title or director" aria-label="Search the catalog" autocomplete="off"><div id="pickResults"></div><button id="done" class="primary">Done</button></div>');
-  const drawResults=()=>{
-    const search=norm($('pickSearch').value);
-    const films=search?exactFirst(charts().sorted('top').filter(f=>searchable(f).includes(search)),search):[...charts().top250];
-    const keys=new Set(currentList().items.map(i=>i.key));
-    $('pickResults').innerHTML=films.slice(0,40).map(f=>'<button data-pick="'+f.n+'" '+(keys.has(f.key)?'disabled':'')+'>'+poster(f,true)+
-      '<span>'+esc(f.t)+'<small>'+f.year+(f.a?' · '+esc(f.a):'')+'</small></span>'+icon(keys.has(f.key)?'checked':'plus')+'</button>').join('')||(complete?'<p>No matching films</p>':'<p>Loading films…</p>');
-  };
-  $('pickSearch').oninput=drawResults;
-  $('pickResults').onclick=e=>{
-    const b=e.target.closest('[data-pick]');
-    if(!b||b.disabled)return;
-    const f=calendar[+b.dataset.pick],list=currentList();
-    if(list.items.some(i=>i.key===f.key))return;
-    if(!replaceList({...list,items:[...list.items,{key:f.key,review:'',rating:0}]}))return;
-    b.disabled=true;
-    b.querySelector(':scope > svg').outerHTML=icon('checked');
-    render(true);
-  };
-  $('done').onclick=()=>$('detail').close();
-  drawResults();
-  $('pickSearch').focus();
+function browseForList(){
+  const l=activeList();
+  switchView('all');
+  tell('Star films to add to '+l.name,'View list',()=>openList(l.id));
 }
 function reviewFilm(n,direct=false){
   const f=calendar[n];
   const target=activeList();
   const options=collections.map(l=>'<option value="'+esc(l.id)+'" '+(target?.id===l.id?'selected':'')+'>'+esc(l.name)+(l.items.some(i=>i.key===f.key)?'  ✓':'')+'</option>').join('');
-  const scores=Array.from({length:10},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'/10</option>').join('');
+
   show('<form class="copy entry" id="reviewForm"><h2 id="dt">'+esc(f.t)+'</h2>'+
     '<label>List<select id="chooseList">'+options+'<option value="">+ New list</option></select></label>'+
-    nameField()+'<label>My rating<select id="rating"><option value="0">No rating</option>'+scores+'</select></label>'+
+    nameField()+ratingControl()+
     '<label>My review<textarea id="notes" placeholder="What did you think?" rows="6"></textarea></label>'+
     '<button class="primary" id="saveEntry" type="submit"></button><button class="remove" id="removeEntry" type="button">Remove from list</button></form>');
+  const showRating=wireRating();
   const targetList=()=>collections.find(l=>l.id===$('chooseList').value);
   const drafts=new Map();
   let previous;
@@ -271,14 +274,14 @@ function reviewFilm(n,direct=false){
     $('listName').parentElement.hidden=!!l;
     $('listName').disabled=!!l;
     $('notes').value=draft?.review||'';
-    $('rating').value=String(draft?.rating||0);
+    showRating(draft?.rating||0);
     $('saveEntry').textContent=item?'Save review':l?'Add to list':'Create list and add film';
     $('removeEntry').hidden=!item;
     if(!l)$('listName').focus();
   }
   $('chooseList').onchange=loadEntry;
   loadEntry();
-  if(direct)$('notes').focus();
+  if(direct)$('stars').focus({preventScroll:true});
   $('reviewForm').onsubmit=e=>{
     e.preventDefault();
     const name=$('listName').value.trim();
@@ -307,4 +310,53 @@ function reviewFilm(n,direct=false){
     const l=targetList();
     if(l)removeItem(l,f);
   };
+}
+
+// Each half of a star is a separate value. Keyboard users move a half at
+// a time with the arrows, or press Home/End to clear or fill the row.
+function ratingControl(){
+  const row=Array.from({length:10},()=>'<span aria-hidden="true">'+icon('star')+icon('star')+'</span>').join('');
+  return '<div class="ratingBox"><div class="ratingTop"><span id="ratingLabel">My rating</span><output id="ratingValue" for="stars"></output><button id="clearRating" type="button">Clear</button></div>'+
+    '<input type="hidden" id="rating" value="0"><div id="stars" role="slider" tabindex="0" aria-labelledby="ratingLabel" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0" aria-describedby="ratingHint">'+row+
+    '</div><small id="ratingHint">Choose the left half of a star for half a point.</small></div>';
+}
+function wireRating(){
+  const row=$('stars'),input=$('rating'),output=$('ratingValue');
+  const clamp=n=>Math.min(10,Math.max(0,Math.round(n*2)/2));
+  function paint(n){
+    for(let i=0;i<10;i++){
+      const fill=Math.min(1,Math.max(0,n-i));
+      row.children[i].style.setProperty('--cut',((1-fill)*100)+'%');
+    }
+    output.textContent=n?n+' / 10':'Unrated';
+  }
+  function commit(value){
+    const n=clamp(value);
+    input.value=String(n);
+    row.setAttribute('aria-valuenow',n);
+    row.setAttribute('aria-valuetext',n?n+' out of 10':'Unrated');
+    $('clearRating').disabled=n===0;
+    paint(n);
+  }
+  function at(e){
+    const r=row.getBoundingClientRect();
+    return clamp(Math.max(.5,Math.ceil((e.clientX-r.left)*20/r.width)/2));
+  }
+  row.onpointerdown=e=>{
+    if(e.button!==0)return;
+    row.setPointerCapture?.(e.pointerId);
+    paint(at(e));
+  };
+  row.onpointermove=e=>{if(e.pointerType==='mouse'||e.buttons)paint(at(e))};
+  row.onpointerup=e=>{if(e.button===0)commit(at(e))};
+  row.onpointerleave=row.onpointercancel=()=>paint(+input.value);
+  row.onkeydown=e=>{
+    const n=+input.value;
+    const keys={ArrowLeft:n-.5,ArrowDown:n-.5,ArrowRight:n+.5,ArrowUp:n+.5,Home:0,End:10,Delete:0,Backspace:0};
+    if(!Object.hasOwn(keys,e.key))return;
+    e.preventDefault();
+    commit(keys[e.key]);
+  };
+  $('clearRating').onclick=()=>{commit(0);row.focus()};
+  return commit;
 }

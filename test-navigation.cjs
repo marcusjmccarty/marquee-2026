@@ -22,7 +22,7 @@ function launch(values={},columns=5){
   w.HTMLDialogElement.prototype.showModal=function(){this.open=true};
   w.HTMLDialogElement.prototype.close=function(){this.open=false};
   const sequence=[...d.querySelectorAll('script[src]')];
-  sequence.splice(sequence.length-1,0,...q('#catalogFiles').content.querySelectorAll('script'));
+  sequence.splice(sequence.findIndex(s=>s.getAttribute("src").startsWith("finish.js")),0,...q('#catalogFiles').content.querySelectorAll('script'));
   for(const s of sequence){
     const path=s.getAttribute('src').split('?')[0];
     if(!scripts.has(path))scripts.set(path,new vm.Script(fs.readFileSync(path,'utf8')));

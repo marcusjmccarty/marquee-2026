@@ -9,7 +9,13 @@ function loadFullCatalog(){
     script.async=false;
     script.fetchPriority='low';
     script.onload=resolve;
-    script.onerror=()=>reject(Error('Could not load '+file.getAttribute('src')));
+    script.onerror=()=>{
+      if(file.getAttribute('src').startsWith('catalog/scores')){
+        resolve();
+        return;
+      }
+      reject(Error('Could not load '+file.getAttribute('src')));
+    };
     script.src=file.getAttribute('src');
     document.head.append(script);
   })));
@@ -31,6 +37,10 @@ window.catalogReady=(async()=>{
     attachCatalog(step.value);
     delete window.CATALOG;
     delete window.FILMS;
+    if(Object.keys(window.CRITICS||{}).length!==front.critics){
+      $('main').insertAdjacentHTML('beforebegin','<p class="offline">Some critic scores could not load. Reload to try again.</p>');
+    }
+    delete window.CRITICS;
     delete window.AMERICAN_KEYS;
   }catch(error){
     loadingFailed=true;

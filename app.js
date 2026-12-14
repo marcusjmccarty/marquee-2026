@@ -79,7 +79,7 @@ function scores(f){
   const facts=label?'<span class="stat" title="'+(mode==='pop'?'TMDB popularity rank':'Worldwide box office')+'">'+label+'</span>':'';
   if(!label&&f.i==null&&f.r==null&&f.m==null)return '<span class="scores muted">'+esc(f.runtime||f.genre?.split(',')[0]||'')+'</span>';
 
-  return '<span class="scores">'+facts+Object.keys(expanded).filter(k=>f[k]!=null&&(!label||k==="i")).map(k=>'<span aria-label="'+expanded[k]+' '+format(f,k)+'" title="'+expanded[k]+(k==='r'?' Tomatometer':'')+' · '+format(f,k)+'" class="score'+(f[k]==null?' na':'')+'">'+badge(f,k)+format(f,k)+'</span>').join('')+'</span>';
+  return facts+'<span class="scores">'+Object.keys(expanded).filter(k=>f[k]!=null).map(k=>'<span aria-label="'+expanded[k]+' '+format(f,k)+'" title="'+expanded[k]+(k==='r'?' Tomatometer':'')+' · '+format(f,k)+'" class="score'+(f[k]==null?' na':'')+'">'+badge(f,k)+format(f,k)+'</span>').join('')+'</span>';
 }
 function card(f,priority=false){
   const number=orderNumber(f);
@@ -88,7 +88,7 @@ function card(f,priority=false){
   const star='<button class="star" data-star="'+f.n+'" aria-pressed="'+starred.has(f.key)+'" aria-label="'+text+' · '+esc(f.t)+'" title="'+text+'">'+icon('star')+'</button>';
   const watched='<button class="seen" data-seen="'+f.n+'" aria-pressed="'+seen.has(f.key)+'" aria-label="'+seenText(f)+' · '+esc(f.t)+'" title="'+seenText(f)+'">'+icon('eye')+'</button>';
   const bookmark='<button class="save" data-save="'+f.n+'" aria-pressed="'+saved.has(f.key)+'" title="'+saveText(f)+'" aria-label="'+saveText(f)+' · '+esc(f.t)+'">'+icon('mark')+'</button>';
-  return '<article class="film" data-id="'+f.n+'"><button class="open" data-open="'+f.n+'" title="'+esc(f.t)+' · '+fullDate(f)+'">'+poster(f,false,priority)+'<span class="title">'+esc(f.t)+'</span>'+scores(f)+'</button>'+(inList()?listNote(f):'')+handle+'<div class="actions">'+bookmark+star+watched+'</div></article>';
+  return '<article class="film" data-id="'+f.n+'"><button class="open" data-open="'+f.n+'" title="'+esc(f.t)+' · '+fullDate(f)+'">'+poster(f,false,priority)+'<span class="title">'+esc(f.t)+'</span>'+scores(f)+'</button>'+(inList()?listNote(f):'')+handle+'<div class="actions">'+bookmark+watched+star+'</div></article>';
 }
 // Render complete rows just ahead of the viewport. Search and sorting always
 // operate on the whole catalog, including posters that have not been loaded.
@@ -120,7 +120,7 @@ function reuseCatalogGrid(limit){
 function loadMore(minimum=0){
   const grid=$('main').querySelector('.grid');
   if(!grid||shown>=results.length)return;
-  const end=Math.min(results.length,Math.max(minimum,shown+(isOrdered()?results.length:60)));
+  const end=Math.min(results.length,Math.max(minimum,shown+60));
   grid.insertAdjacentHTML('beforeend',results.slice(shown,end).map((f,i)=>card(f,shown===0&&i<5&&window.scrollY<80)).join(''));
   shown=end;
   $('more').hidden=shown===results.length;
@@ -177,8 +177,9 @@ function charts(personal=false){
 function settings(){
   const choices=[['us','American films','U.S. productions and co-productions'],['all','All films','Every country, including films with missing credits']];
   const options=choices.map(([id,label,detail])=>'<button class="choice" data-scope="'+id+'" aria-pressed="'+(scope===id)+'" '+(id==='us'&&!usCatalog.length?'disabled':'')+'><span>'+label+'<small>'+detail+'</small></span>'+icon('checked')+'</button>').join('');
-  show('<div class="copy entry choices"><h2 id="dt">Settings</h2><h3>Movie catalog</h3>'+options+'<p>Applies to browsing and finding films to add. Your saved films stay visible in every list.</p><button class="reset" id="coverage">Sources &amp; coverage</button></div>');
+  show('<div class="copy entry choices"><h2 id="dt">Settings</h2><h3>Movie catalog</h3>'+options+'<p>Applies to browsing and finding films to add. Your saved films stay visible in every list.</p><button class="reset" id="openTransfer">Import, export &amp; backups</button><button class="reset" id="coverage">Sources &amp; coverage</button></div>');
   $('coverage').onclick=about;
+  $('openTransfer').onclick=openTransfers;
   $('inside').querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>{
     $('detail').close();
     if(scope===b.dataset.scope)return;
@@ -238,6 +239,7 @@ function render(keepPosition=false,state=null){
   counts();
   const filterCount=[kind,period,rated,art,unlisted,unseen,genre,month,minGross,popular].filter(Boolean).length;
   $('active').textContent=filterCount||'';
+  $('filterTotal').textContent=filterCount?' · '+filterCount:'';
   $('yearText').textContent=year||'All Years';
   $('filters').title='Years, categories and filters'+(isOrdered()?'':' · '+$('order').selectedOptions[0].textContent);
   $('categories').hidden=isOrdered();
@@ -313,7 +315,7 @@ function render(keepPosition=false,state=null){
   if(keepPosition)scrollToState(state);
 }
 function emptyMessage(){
-  if(inList()&&!currentList().items.length)return '<div class="empty"><h2>Add your first movie</h2><p>Choose films, then tap Review under each poster to rate it or add a note.</p><button class="primary" data-add-movies>Add films</button></div>';
+  if(inList()&&!currentList().items.length)return '<div class="empty"><h2>Add your first movie</h2><p>Star a film on the main grid to add it here. Then rate it or write a review.</p><button class="primary" data-add-movies>Add films</button></div>';
   const watch=view==='watch'&&!saved.size,empty=view==='watched'&&!seen.size;
   const title=empty?'What have you seen?':watch?'Your watchlist is empty':'No matching films';
   const message=empty?'Tap the eye beside a title to mark it as watched.':watch?'Tap the bookmark on a poster to save it here.':'Try another search or clear your filters.';
@@ -398,22 +400,29 @@ function show(html){
 }
 function openFilm(n){
  const f=calendar[n],q=encodeURIComponent(f.t);
- const links={i:f.id?'https://www.imdb.com/title/'+f.id+'/':'https://www.imdb.com/find/?s=tt&q='+q,r:f.rt?'https://www.rottentomatoes.com/m/'+f.rt:'https://www.rottentomatoes.com/search?search='+q,m:'https://www.metacritic.com/search/'+q+'/?category=2'};
+ const links={i:f.id?'https://www.imdb.com/title/'+f.id+'/':'https://www.imdb.com/find/?s=tt&q='+q,r:f.rt?'https://www.rottentomatoes.com/m/'+f.rt:'https://www.rottentomatoes.com/search?search='+q,m:f.mcSlug?'https://www.metacritic.com/movie/'+f.mcSlug+'/':'https://www.metacritic.com/search/'+q+'/?category=2'};
  const ratings=Object.keys(expanded).map(k=>'<a target="_blank" rel="noopener noreferrer" href="'+esc(links[k])+'">'+badge(f,k)+expanded[k]+'<strong>'+format(f,k)+'</strong>'+(f[k]!=null&&k!=='r'?'<small>/ '+(k==='i'?10:100)+'</small>':'')+'</a>').join('');
  const detail=[f.a,f.runtime].filter(Boolean).map(esc).join(' · ');
  const tag={Wide:'Wide release',Limited:'Limited release',Event:'Special engagement',Reissue:'Reissue',Carryover:'Played in 2026'}[f.k]||'';
- show('<div class="details">'+poster(f,true)+'<div class="desc"><div class="eyebrow">'+(f.soon?'Upcoming · ':'')+fullDate(f)+'</div><h2 id="dt">'+esc(f.t)+'</h2>'+(tag?'<p>'+tag+'</p>':'')+(detail?'<p>'+detail+'</p>':'')+(f.genre?'<p>'+esc(f.genre)+'</p>':'')+(f.gross?'<p>Worldwide gross · '+dollars.format(f.gross)+'</p>':'')+'<div class="ratings">'+ratings+'</div><button class="primary" data-star="'+n+'">'+icon('star')+esc(starText(f))+'</button><button class="secondary" data-to-list="'+n+'">'+icon('listIcon')+'Lists &amp; reviews</button><button class="secondary" data-seen="'+n+'">'+icon('eye')+seenText(f)+'</button><button class="secondary" data-save="'+n+'">'+icon('mark')+saveText(f)+'</button></div></div>');
+ show('<div class="details">'+poster(f,true)+'<div class="desc"><div class="eyebrow">'+(f.soon?'Upcoming · ':'')+fullDate(f)+'</div><h2 id="dt">'+esc(f.t)+'</h2>'+(tag?'<p>'+tag+'</p>':'')+(detail?'<p>'+detail+'</p>':'')+(f.genre?'<p>'+esc(f.genre)+'</p>':'')+(f.gross?'<p>Worldwide gross · '+dollars.format(f.gross)+'</p>':'')+'<div class="ratings">'+ratings+'</div><button class="secondary" data-save="'+n+'">'+icon('mark')+saveText(f)+'</button><button class="secondary" data-seen="'+n+'">'+icon('eye')+seenText(f)+'</button><button class="primary" data-star="'+n+'">'+icon('star')+esc(starText(f))+'</button><button class="secondary" data-to-list="'+n+'">'+icon('listIcon')+'Rate &amp; review</button></div></div>');
 }
 function about(){
  const link=(url,t)=>'<a href="'+url+'" rel="noopener noreferrer" target="_blank">'+t+'</a>';
  show('<div class="copy"><h2 id="dt">About the films</h2>'+
-   '<p>Tap the eye to mark a film watched or the bookmark to save it for later. The star adds to the list named in the banner. Use that menu to switch lists, open one, or create a new one. Drag films or tap a yellow number to change their order. Use Review to rate and write about a movie in that list. Lists are stored in this browser.</p>'+
+   '<p>Tap the eye to mark a film watched or the bookmark to save it for later. The star adds to the list named in the banner. Use that menu to switch lists, open one, or create a new one. Drag films or tap a yellow number to change their order. Choose Rate &amp; review for a score in half-star steps. Lists are stored in this browser. Use Import / Export in the list menu to save a copy or move to another device.</p>'+
    '<h3>How the lists work</h3>'+
    '<p>Top rated uses IMDb scores with a starting weight of 25,000 votes at 6.5. That limits the effect of small samples. Top 250 all time uses the same calculation within the selected catalog. This is an independent ranking.</p>'+
    '<p>Most popular uses TMDB’s December 13, 2026 popularity snapshot. Box office uses reported worldwide grosses in US dollars, without inflation adjustments. Films without figures appear last. Open a poster for the full date and scores.</p>'+
-   '<p>IMDb scores are out of 10. Rotten Tomatoes shows the share of positive critic reviews. Metacritic scores are out of 100. Critic scores and release categories are mainly available in the 2026 theatrical calendar.</p>'+
+   '<p>IMDb scores are out of 10. Rotten Tomatoes shows the share of positive critic reviews. Metacritic scores are out of 100. Tomatometer and Metascore values are snapshots matched by IMDb ID from Wikidata and the original calendar. Missing scores stay blank. Open the source to check for changes.</p>'+
    '<h3>Coverage</h3><p>'+amount(front.count)+' from selected releases and early shorts. This snapshot includes the original US and Canadian calendar. Filter by 2026 theaters to see those screenings, including reissues and carryovers. Dates and scores may change.</p>'+
    '<p>Catalog adapted from '+link('https://www.kaggle.com/datasets/alanvourch/tmdb-movies-daily-updates','Alan Vourch’s TMDB + IMDb dataset')+' and '+link('https://developer.themoviedb.org/docs/daily-id-exports','TMDB daily exports')+'. Information courtesy of '+link('https://www.imdb.com/','IMDb')+'. '+link('catalog/NOTICE.md','Sources and license')+'. Poster artwork via TMDB, MetaHub and distributors belongs to its respective owners. This product uses the TMDB API but is not endorsed or certified by TMDB.</p></div>');
+}
+function showSection(name){
+  const el=$('panel');
+  el.dataset.section=name;
+  for(const btn of el.querySelectorAll('button[data-section]'))btn.setAttribute('aria-pressed',btn.dataset.section===name);
+  el.scrollTop=0;
+  if(name==='years')jumpTo($('year').value||years[0]);
 }
 function panel(open){
   const wasOpen=!$('panel').hidden;
@@ -422,8 +431,7 @@ function panel(open){
   if(open&&!wasOpen){
     const y=$('year').value||years[0];
     $('decade').value=decadeOf(y);
-    jumpTo(y);
-    $('panel').scrollTop=0;
+    showSection('years');
   }
 }
 function jumpTo(y){
@@ -515,6 +523,7 @@ $('yearGrid').onscroll=()=>{
 $('panel').onclick=e=>{
   const b=e.target.closest('button');
   if(!b)return;
+  if(b.dataset.section)return showSection(b.dataset.section);
   if(b.hasAttribute('data-year')){
     $('year').value=b.dataset.year;
     $('year').onchange();
@@ -570,7 +579,7 @@ document.addEventListener('click',e=>{
   if('list' in data)openList(data.list);
   if('toList' in data)reviewFilm(+data.toList);
   if('review' in data)reviewFilm(+data.review,true);
-  if('addMovies' in data)pickMovies();
+  if('addMovies' in data)browseForList();
   if('star' in data)toggleStar(+data.star);
   if('position' in data)editPosition(+data.position);
   if('save' in data)save(+data.save);
@@ -629,7 +638,7 @@ function attachCatalog(films){
     results=charts().sorted('top');
     $('more').hidden=shown===results.length;
   }else if(view==='lists')render(true);
-  if($('detail').open&&$('pickSearch'))$('pickSearch').oninput();
+
   if('requestIdleCallback' in window){
     let index=0;
     function prepareSearch(deadline){

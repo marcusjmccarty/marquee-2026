@@ -24,6 +24,13 @@ function* catalogBatches(original,parts,genres){
       f.id=id?'tt'+id:null;
       f.key=f.id||'tmdb:'+tmdb;
     }
+    const extra=f.id&&window.CRITICS?.[f.id];
+    if(extra){
+      f.r??=extra[0]??null;
+      f.m??=extra[1]??null;
+      if(!f.rt&&extra[2])f.rt=extra[2];
+      if(extra[3])f.mcSlug=extra[3];
+    }
     f.n=films.length;
     f.tmdb=tmdb;
     f.alt=f.alt||alt;

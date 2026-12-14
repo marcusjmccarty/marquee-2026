@@ -4,6 +4,7 @@
 const fs=require('node:fs');
 global.window={};
 require('./films.js');
+for(const part of fs.readdirSync('catalog').filter(n=>/^scores\d+\.js$/.test(n)))require('./catalog/'+part);
 const parts=fs.readdirSync('catalog').filter(n=>/^films\d+\.js$/.test(n)).sort();
 for(const part of parts)require('./catalog/'+part);
 require('./catalog/american.js');
@@ -12,7 +13,7 @@ const sorted=films.slice().sort((a,b)=>b.top-a.top||b.votes-a.votes||b.pop-a.pop
 const us=sorted.filter(f=>window.AMERICAN_KEYS.has(f.key));
 const first=[...new Set([...sorted.slice(0,60),...us.slice(0,60)])];
 const front={
-  count:films.length,american:us.length,parts:parts.length,
+  critics:Object.keys(window.CRITICS).length,count:films.length,american:us.length,parts:parts.length,
   years:[...new Set(films.map(f=>f.year))].sort().reverse(),
   genres:window.GENRES,
   keys:first.filter(f=>window.AMERICAN_KEYS.has(f.key)).map(f=>f.key),

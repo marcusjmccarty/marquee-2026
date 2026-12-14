@@ -9,7 +9,7 @@ const runScript=script=>require('vm').runInContext(fs.readFileSync(script.getAtt
 for(const script of d.querySelectorAll('script[src]')){
   if(script.getAttribute('src').startsWith('finish.js')){
     assert.equal(titles().length,60);
-    assert.equal(q('#targetName').textContent,'My lists');
+    assert.equal(q('#targetName').textContent,'My List');
     assert.equal(q('#views').querySelectorAll('button').length,4);
     act('#targetList');assert(q('#listOptions p'));assert(!q('#listPanel').hidden);
     d.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape'}));assert(q('#listPanel').hidden);
@@ -50,15 +50,29 @@ set('#order','best');assert.equal(q('#apply').textContent,'Show 250 films');asse
 set('#order','pop');console.log('Popular',titles().slice(0,5));set('#popular','100');assert.equal(q('#apply').textContent,'Show 100 films');
 act('#clear');set('#order','gross');set('#gross','1000000000');console.log('Billion',q('#apply').textContent,titles().slice(0,5));act('#clear');set('#kind','calendar');assert.equal(q('#apply').textContent,'Show 1,429 films');set('#months','1');set('#order','date');console.log('Jan',titles().slice(0,4));act('#clear');act('.open');assert.ok(q('#detail').open);act('#inside [data-seen]');act('#inside [data-save]');act('#close');assert(!q('#detail').open);
 set('#year','1888');assert(titles().includes('Roundhay Garden Scene'));act('#clear');
-act('#filters');assert(!q('#panel').hidden);act('[data-year="2026"]');assert.equal(q('#yearText').textContent,'2026');act('[data-order="gross"]');act('#apply');assert.equal(titles()[0],'Spider-Man: Brand New Day');
+act('#filters');assert(!q('#panel').hidden);
+act('button[data-section="refine"]');assert.equal(q('#panel').dataset.section,'refine');
+act('button[data-section="years"]');act('[data-year="2026"]');assert.equal(q('#yearText').textContent,'2026');act('[data-order="gross"]');act('#apply');assert.equal(titles()[0],'Spider-Man: Brand New Day');
 act('.star');act('.film:nth-child(2) .star');act('#toast button');
 assert.equal(q('#year').value,'1994');assert.equal(titles().length,1);set('#year','');
 assert.deepEqual(titles(),['The Dark Knight','The Shawshank Redemption','The Godfather','Spider-Man: Brand New Day','The Odyssey']);
 act('[data-edit-list]');act('#deleteList');act('#confirmDelete');assert(!q('.collection'));
 act('#targetList');act('#lists');act('[data-new-list]');q('#listName').value='Best of 2026';act('#listForm .primary');
-const inputQuery=v=>{q('#pickSearch').value=v;q('#pickSearch').dispatchEvent(new w.Event('input',{bubbles:true}))};
-inputQuery('The Odyssey');act('#pickResults button');assert(q('#pickResults button').disabled);inputQuery('Project Hail Mary');act('#pickResults button');act('#done');assert.deepEqual(titles(),['The Odyssey','Project Hail Mary']);assert.equal(q('.position').textContent,'1');
-act('.review');q('#notes').value='Loved this! <test>';set('#rating','9');act('#saveEntry');assert(q('.review').textContent.includes('9/10 Loved this! <test>'));assert(!q('.review test'));
+assert.equal(pressed('#all'),'true');assert(!q('#detail').open);assert.equal(q('#targetName').textContent,'Best of 2026');
+assert.deepEqual(qq('#views>button').map(b=>b.id),['all','watch','watched','targetList']);
+assert.deepEqual(qq('.film:first-child .actions>button').map(b=>b.className),['save','seen','star']);
+function starNamed(name){const i=titles().indexOf(name);assert(i>=0,name);act('.film:nth-child('+(i+1)+') .star')}
+starNamed('The Odyssey');act('#toast button');act('[data-add-movies]');assert.equal(pressed('#all'),'true');assert(!q('#detail').open);
+starNamed('Project Hail Mary');act('#toast button');assert.deepEqual(titles(),['The Odyssey','Project Hail Mary']);assert.equal(q('.position').textContent,'1');
+act('.review');assert.equal(qq('#stars>span').length,10);const rate=key=>q('#stars').dispatchEvent(new w.KeyboardEvent('keydown',{key}));
+rate('End');rate('ArrowLeft');assert.equal(q('#rating').value,'9.5');act('#clearRating');assert.equal(q('#rating').value,'0');
+q('#stars').getBoundingClientRect=()=>({left:20,width:400});
+for(let i=1;i<=20;i++){
+  q('#stars').dispatchEvent(new w.MouseEvent('pointerup',{clientX:20+i*20-10,button:0}));
+  if(+q('#rating').value!==i/2){q('#stars').onpointerup({clientX:20+i*20-10,button:0})}
+  assert.equal(+q('#rating').value,i/2);
+}
+rate('ArrowLeft');assert.equal(q('#ratingValue').textContent,'9.5 / 10');q('#notes').value='Loved this! <test>';act('#saveEntry');assert(q('.review').textContent.includes('9.5/10 Loved this! <test>'));assert(!q('.review test'));
 act('.film:nth-child(2) .position');q('#place').value='1';act('#change .primary');assert.equal(titles()[0],'Project Hail Mary');assert(q('.film:nth-child(2) .review').textContent.includes('Loved this!'));
 act('.film:nth-child(2) .open');act('[data-to-list]');set('#chooseList','');q('#listName').value='Epic films';q('#notes').value='Another list, a separate review';set('#rating','8');act('#saveEntry');act('#toast button');assert.equal(titles().length,1);assert(q('.review').textContent.includes('8/10 Another list'));
 act('[data-edit-list]');q('#listName').value='Epics';act('#listForm .primary');assert.equal(q('.listHead h2').textContent,'Epics');
@@ -72,7 +86,7 @@ act('.film:nth-child(2) .star');act('#keepFilm');assert.equal(titles().length,2)
 act('.film:nth-child(2) .star');act('#confirmRemove');assert.equal(titles().length,1);act('#toast button');
 assert(q('.film:nth-child(2) .review').textContent.includes('Loved this!'));
 act('.film:nth-child(2) .review');act('#removeEntry');assert.equal(titles().length,1);act('#toast button');assert.equal(titles().length,2);
-const savedLists=JSON.parse(w.localStorage.getItem('marquee26-lists'));assert.equal(savedLists.length,2);assert.equal(savedLists[0].items[0].rating,8);assert.equal(savedLists[1].items[1].rating,9);
+const savedLists=JSON.parse(w.localStorage.getItem('marquee26-lists'));assert.equal(savedLists.length,2);assert.equal(savedLists[0].items[0].rating,8);assert.equal(savedLists[1].items[1].rating,9.5);
 act('#targetList');act('#lists');act('.collection:nth-child(2)');act('[data-edit-list]');act('#deleteList');act('#confirmDelete');assert.equal(qq('.collection').length,1);act('.collection');assert(q('.review').textContent.includes('Another list'));act('#all');act('#filters');act('#clear');act('#apply');
 console.log('Active stars, separate reviews, settings, list ordering and deletion OK');
 q('#search').value='The Matrix';q('#search').dispatchEvent(new w.Event('input',{bubbles:true}));

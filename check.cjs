@@ -2,6 +2,7 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 global.window={};
 require('./films.js');
+for(const part of fs.readdirSync('catalog').filter(n=>/^scores\d+\.js$/.test(n)))require('./catalog/'+part);
 const films=window.FILMS;
 const ids=new Set(),titles=new Set(),months=new Set();
 const categories=new Set(['Wide','Limited','Reissue','Event','Carryover']);
@@ -34,7 +35,7 @@ new (require('node:vm').Script)(fs.readFileSync('app.js','utf8'));
 console.log({listings:films.length,artwork,carryovers,upcoming,scores,full});
 
 const vm=require('node:vm');
-for(const name of ['merge.js','lists.js','app.js','finish.js','navigation.js','catalog/front.js'])new vm.Script(fs.readFileSync(name,'utf8'));
+for(const name of ['merge.js','lists.js','app.js','finish.js','transfer.js','navigation.js','catalog/front.js'])new vm.Script(fs.readFileSync(name,'utf8'));
 const page=fs.readFileSync('index.html','utf8');
 const parts=fs.readdirSync('catalog').filter(f=>/^films\d+\.js$/.test(f)).sort();
 assert.equal(parts.length,19);
@@ -72,3 +73,14 @@ assert(!american.has(catalog.find(f=>f.t==='Ne Zha 2').key));
 assert(page.indexOf('catalog/front.js')<page.indexOf('app.js'));
 assert(page.includes('<template id="catalogFiles">'));
 console.log({american:american.size});
+
+let rtCount=0,mcCount=0;
+for(const f of catalog){
+  for(const k of ['r','m'])if(f[k]!=null)assert(Number.isInteger(f[k])&&f[k]>=0&&f[k]<=100);
+  if(f.r!=null)rtCount++;
+  if(f.m!=null)mcCount++;
+}
+assert.equal(rtCount,23264);assert.equal(mcCount,10557);
+assert.equal(catalog.find(f=>f.id==='tt0111161').m,82);
+assert.equal(catalog.find(f=>f.id==='tt0068646').r,97);
+console.log({rtCount,mcCount});
