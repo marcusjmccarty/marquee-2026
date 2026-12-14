@@ -77,6 +77,12 @@ function initMenus(){
     if(!e.target.closest('#catalogMenu,#panel,#listMenu,#listPanel'))dismiss();
   });
   window.addEventListener('blur',()=>{cancel();if(hovered)hovered.close();hovered=null});
+  // A phone lays out five years per row and desktop uses three. The old
+  // scroll offset points to a different decade after crossing this boundary.
+  window.matchMedia?.('(max-width:660px)')?.addEventListener?.('change',()=>{
+    if($('panel').hidden||!$('year').value||$('yearJump').value)return;
+    requestAnimationFrame(()=>{if(!$('panel').hidden)jumpTo($('year').value)});
+  });
   $('yearJump').oninput=searchYears;
   $('yearJump').onkeydown=e=>{
     if(e.key!=='Enter')return;
@@ -112,6 +118,7 @@ function searchYears(){
   if(last&&last!==active)last.tabIndex=-1;
   if(active)active.tabIndex=0;
   grid.scrollTop=0;
+  if(!value&&$('year').value)jumpTo($('year').value);
 }
 function filterState(year,sort,filterCount){
   $('all').setAttribute('aria-pressed',view==='all');

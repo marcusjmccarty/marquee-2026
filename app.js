@@ -264,7 +264,14 @@ function render(keepPosition=false,state=null){
     const el=$(group);
     if(el.dataset.selected===value)continue;
     el.querySelector('[data-'+key+'][aria-pressed=true]')?.setAttribute('aria-pressed','false');
-    el.querySelector('[data-'+key+'="'+value+'"]')?.setAttribute('aria-pressed','true');
+    const chosen=el.querySelector('[data-'+key+'="'+value+'"]');
+    chosen?.setAttribute('aria-pressed','true');
+    if(key==='year'&&$('yearGrid').children.length){
+      const grid=$('yearGrid'),previous=grid.querySelector('[tabindex="0"]');
+      if(previous)previous.tabIndex=-1;
+      const target=value?chosen:grid.querySelector('button:not([hidden])');
+      if(target)target.tabIndex=0;
+    }
     el.dataset.selected=value;
   }
   $('unlisted').parentElement.hidden=inList()||!activeList();
@@ -599,6 +606,7 @@ $('panel').onclick=e=>{
   if(b.dataset.section)return showSection(b.dataset.section);
   if(b.dataset.clearField){
     const el=$(b.dataset.clearField);
+    if(el.id==='year'){el.value='';$('yearJump').value='';searchYears()}
     if(el.type==='checkbox')el.checked=false;
     else el.value=el.id==='order'?'top':el.id==='months'?'0':'';
     applyFilterChange();
@@ -619,7 +627,7 @@ $('year').onchange=()=>{
     $('kind').value='';
     $('period').value='';
   }
-  if($('yearJump').value){$('yearJump').value='';searchYears();jumpTo($('year').value||years[0])}
+  if($('yearJump').value){$('yearJump').value='';searchYears()}
   applyFilterChange();
 };
 $('order').onchange=applyFilterChange;

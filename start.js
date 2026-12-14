@@ -619,6 +619,12 @@ function initMenus(){
     if(!e.target.closest('#catalogMenu,#panel,#listMenu,#listPanel'))dismiss();
   });
   window.addEventListener('blur',()=>{cancel();if(hovered)hovered.close();hovered=null});
+  // A phone lays out five years per row and desktop uses three. The old
+  // scroll offset points to a different decade after crossing this boundary.
+  window.matchMedia?.('(max-width:660px)')?.addEventListener?.('change',()=>{
+    if($('panel').hidden||!$('year').value||$('yearJump').value)return;
+    requestAnimationFrame(()=>{if(!$('panel').hidden)jumpTo($('year').value)});
+  });
   $('yearJump').oninput=searchYears;
   $('yearJump').onkeydown=e=>{
     if(e.key!=='Enter')return;
@@ -654,6 +660,7 @@ function searchYears(){
   if(last&&last!==active)last.tabIndex=-1;
   if(active)active.tabIndex=0;
   grid.scrollTop=0;
+  if(!value&&$('year').value)jumpTo($('year').value);
 }
 function filterState(year,sort,filterCount){
   $('all').setAttribute('aria-pressed',view==='all');
@@ -974,7 +981,14 @@ function render(keepPosition=false,state=null){
     const el=$(group);
     if(el.dataset.selected===value)continue;
     el.querySelector('[data-'+key+'][aria-pressed=true]')?.setAttribute('aria-pressed','false');
-    el.querySelector('[data-'+key+'="'+value+'"]')?.setAttribute('aria-pressed','true');
+    const chosen=el.querySelector('[data-'+key+'="'+value+'"]');
+    chosen?.setAttribute('aria-pressed','true');
+    if(key==='year'&&$('yearGrid').children.length){
+      const grid=$('yearGrid'),previous=grid.querySelector('[tabindex="0"]');
+      if(previous)previous.tabIndex=-1;
+      const target=value?chosen:grid.querySelector('button:not([hidden])');
+      if(target)target.tabIndex=0;
+    }
     el.dataset.selected=value;
   }
   $('unlisted').parentElement.hidden=inList()||!activeList();
@@ -1309,6 +1323,7 @@ $('panel').onclick=e=>{
   if(b.dataset.section)return showSection(b.dataset.section);
   if(b.dataset.clearField){
     const el=$(b.dataset.clearField);
+    if(el.id==='year'){el.value='';$('yearJump').value='';searchYears()}
     if(el.type==='checkbox')el.checked=false;
     else el.value=el.id==='order'?'top':el.id==='months'?'0':'';
     applyFilterChange();
@@ -1329,7 +1344,7 @@ $('year').onchange=()=>{
     $('kind').value='';
     $('period').value='';
   }
-  if($('yearJump').value){$('yearJump').value='';searchYears();jumpTo($('year').value||years[0])}
+  if($('yearJump').value){$('yearJump').value='';searchYears()}
   applyFilterChange();
 };
 $('order').onchange=applyFilterChange;

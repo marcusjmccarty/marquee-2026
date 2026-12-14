@@ -50,6 +50,8 @@ run(fs.readFileSync('transfer.js','utf8'));
   click('#filters');set('#yearJump','1999','input');
   q('#yearJump').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
   assert.equal(run('view'),'all');assert.equal(q('#year').value,'1999');assert.equal(q('#search').value,'');
+  assert.equal(q('#yearGrid [tabindex="0"]').dataset.year,'1999');
+  assert.equal(d.querySelectorAll('#yearGrid [tabindex="0"]').length,1);
   assert(q('#kind').parentElement.hidden);assert(q('#period').parentElement.hidden);
   set('#genre','Action');click('[data-order=best]');
   assert.equal(q('#year').value,'1999');assert.equal(q('.title').textContent,'The Matrix');
