@@ -19,6 +19,7 @@ function snapshot(){
     const el=$(id);
     fields[id]=el.type==='checkbox'?el.checked:el.value;
   }
+  if(pendingPage)return {...pendingPage,fields};
   const state={fields,shown:view==='lists'?0:shown,y:window.scrollY};
   const children=$('main').querySelector('.grid,.collections')?.children;
   if(!children?.length||state.y<=0)return state;
@@ -76,6 +77,7 @@ function restorePage(){
   const state=pages.get(pageKey());
   loadFilters(state);
   render(false,state);
+  if(pendingPage)return;
   scrollToState(state);
   const y=window.scrollY;
   if(state?.anchor&&document.fonts?.status==='loading'){
@@ -91,11 +93,13 @@ function recordHistory(method){
 function switchView(next,listId=null,historyMove=false){
   if(!['list','lists','watched','watch','all'].includes(next))next='all';
   if(next==='list'&&!collections.some(l=>l.id===listId))next='lists';
+  closeListMenu();
   panel(false);
   hideToast();
   if(view===next&&(!inList()||selectedListId===listId))return;
   cancelAnimationFrame(scheduled);
   remember();
+  if(view==='all')keepCatalogGrid();
   view=next;
   selectedListId=inList()?listId:null;
   if(inList())activateList(listId);

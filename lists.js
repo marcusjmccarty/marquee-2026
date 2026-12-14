@@ -14,8 +14,8 @@ function activateList(id,persist=true){
   starred=new Set(activeList()?.items.map(i=>i.key));
   if(persist)put('activeList',activeId);
   const label=activeList()?.name;
-  $('targetName').textContent=label||'Choose list';
-  $('targetList').title=label?'Active list · '+label+' · Change list':'Choose a list for the star';
+  $('targetName').textContent=label||'My lists';
+  $('targetList').title=label?'My lists · Stars add to '+label:'My lists · Choose or create a list';
   $('targetList').setAttribute('aria-label',$('targetList').title);
   $('targetList').classList.toggle('hasList',!!label);
 }
@@ -25,7 +25,7 @@ function readCollections(){
   // Preserve old picks in order as one editable list. Leave the old data
   // intact, and never recreate a list the user subsequently deletes.
   const prior=readList('ranking');
-  if(complete&&prior.length&&!get('convertedPicks',false)){
+  if(prior.length&&!get('convertedPicks',false)){
     const id='imported-picks';
     if(!collections.some(l=>l.id===id)){
       const name=collections.some(l=>l.name==='Saved picks')?'Previous picks':'Saved picks';
@@ -36,20 +36,58 @@ function readCollections(){
   }
   activateList(currentList()?.id||activeId||get('activeList',null),false);
 }
+function closeListMenu(focus=false){
+  if($('listPanel').hidden)return;
+  $('listPanel').hidden=true;
+  $('targetList').setAttribute('aria-expanded','false');
+  if(focus)$('targetList').focus({preventScroll:true});
+}
+function positionListMenu(){
+  const menu=$('listPanel'),trigger=$('targetList');
+  if(menu.hidden)return;
+  const wrap=menu.parentElement;
+  const x=trigger.getBoundingClientRect().left-wrap.getBoundingClientRect().left;
+  menu.style.left=Math.max(0,Math.min(x,wrap.clientWidth-menu.offsetWidth))+'px';
+}
 function chooseTarget(){
-  if(!collections.length)return filmListForm(false,{});
-  const buttons=collections.map(l=>'<button class="choice" data-target="'+esc(l.id)+'" aria-pressed="'+(l.id===activeId)+'"><span>'+esc(l.name)+'<small>'+amount(l.items.length)+'</small></span>'+icon('checked')+'</button>').join('');
-  show('<div class="copy entry choices"><h2 id="dt">Active list</h2><p>Stars add films to this list. Open another list to switch.</p>'+buttons+'<button class="primary" id="newTarget">'+icon('plus')+'New list</button></div>');
-  $('newTarget').onclick=()=>filmListForm(false,{});
-  $('inside').querySelectorAll('[data-target]').forEach(b=>b.onclick=()=>{
-    $('detail').close();
-    setTarget(b.dataset.target);
+  if(!$('listPanel').hidden)return closeListMenu();
+  panel(false);
+  hideToast();
+  $('listOptions').innerHTML=collections.length?collections.map(l=>{
+    const name=esc(l.name),id=esc(l.id),current=activeId===l.id;
+    return '<div class="listOption"><button class="selectTarget" aria-pressed="'+current+'" data-target="'+id+'" title="'+(current?'Active list · ':'Send stars to ')+name+'">'+icon('star')+
+      '<span>'+name+'<small>'+amount(l.items.length)+(current?' · Active':'')+'</small></span></button>'+
+      '<button class="goList" data-go-list="'+id+'" aria-label="Open '+name+'">Open '+icon('down')+'</button></div>';
+  }).join(''):'<p>Make a list to start adding films with the star.</p>';
+  $('listPanel').hidden=false;
+  $('targetList').setAttribute('aria-expanded','true');
+  positionListMenu();
+  const options=$('listOptions');
+  const active=options.querySelector('[aria-pressed=true]');
+  options.scrollTop=active?active.parentElement.offsetTop:0;
+}
+function initListMenu(){
+  window.addEventListener('resize',positionListMenu);
+  $('listOptions').onclick=e=>{
+    const b=e.target.closest('button');
+    if(!b)return;
+    closeListMenu(true);
+    if(b.dataset.goList)openList(b.dataset.goList);
+    else if(b.dataset.target&&b.dataset.target!==activeId)setTarget(b.dataset.target);
+  };
+  $('newTarget').onclick=()=>{closeListMenu(true);filmListForm(false,{})};
+  $('lists').onclick=()=>closeListMenu(true);
+  document.addEventListener('focusin',e=>{
+    if(!e.target.closest('#targetList,#listPanel'))closeListMenu();
   });
 }
 function setTarget(id){
   if(inList()&&id!==selectedListId)return openList(id);
   activateList(id);
-  render(true);
+  if(inList()||view==='lists'||$('unlisted').checked)return render(true);
+  $('unlisted').parentElement.hidden=!activeList();
+  for(const button of $('main').querySelectorAll('[data-star]'))syncButton(button,calendar[button.dataset.star],'star');
+  scheduleSave();
 }
 function toggleStar(n){
   const f=calendar[n],l=activeList();
@@ -86,7 +124,7 @@ function removeItem(l,f){
 }
 function writeLists(next){
   if(!put('lists',next)){
-    const text=complete?'Could not save changes. Check available browser storage.':'Reload the complete catalog before editing lists.';
+    const text='Could not save changes. Check available browser storage.';
     if($('detail').open){
       $('listError')?.remove();
       $('inside').insertAdjacentHTML('afterbegin','<p id="listError" role="alert">'+text+'</p>');
@@ -192,10 +230,10 @@ function pickMovies(){
   show('<div class="copy entry picker"><h2 id="dt">Add to '+esc(l.name)+'</h2><input id="pickSearch" type="search" placeholder="Search by title or director" aria-label="Search the catalog" autocomplete="off"><div id="pickResults"></div><button id="done" class="primary">Done</button></div>');
   const drawResults=()=>{
     const search=norm($('pickSearch').value);
-    const films=search?discovery().filter(f=>searchable(f).includes(search)).sort((a,b)=>Number(norm(b.t)===search)-Number(norm(a.t)===search)||byTop(a,b)):[...charts().top250];
+    const films=search?exactFirst(charts().sorted('top').filter(f=>searchable(f).includes(search)),search):[...charts().top250];
     const keys=new Set(currentList().items.map(i=>i.key));
     $('pickResults').innerHTML=films.slice(0,40).map(f=>'<button data-pick="'+f.n+'" '+(keys.has(f.key)?'disabled':'')+'>'+poster(f,true)+
-      '<span>'+esc(f.t)+'<small>'+f.year+(f.a?' · '+esc(f.a):'')+'</small></span>'+icon(keys.has(f.key)?'checked':'plus')+'</button>').join('')||'<p>No matching films</p>';
+      '<span>'+esc(f.t)+'<small>'+f.year+(f.a?' · '+esc(f.a):'')+'</small></span>'+icon(keys.has(f.key)?'checked':'plus')+'</button>').join('')||(complete?'<p>No matching films</p>':'<p>Loading films…</p>');
   };
   $('pickSearch').oninput=drawResults;
   $('pickResults').onclick=e=>{

@@ -34,7 +34,7 @@ new (require('node:vm').Script)(fs.readFileSync('app.js','utf8'));
 console.log({listings:films.length,artwork,carryovers,upcoming,scores,full});
 
 const vm=require('node:vm');
-for(const name of ['merge.js','lists.js','app.js'])new vm.Script(fs.readFileSync(name,'utf8'));
+for(const name of ['merge.js','lists.js','app.js','finish.js','navigation.js','catalog/front.js'])new vm.Script(fs.readFileSync(name,'utf8'));
 const page=fs.readFileSync('index.html','utf8');
 const parts=fs.readdirSync('catalog').filter(f=>/^films\d+\.js$/.test(f)).sort();
 assert.equal(parts.length,19);
@@ -69,5 +69,6 @@ for(const key of american)assert(keys.has(key),key);
 assert(american.has('The Odyssey'));
 assert(american.has('tt0111161'));
 assert(!american.has(catalog.find(f=>f.t==='Ne Zha 2').key));
-new vm.Script(fs.readFileSync('navigation.js','utf8'));
+assert(page.indexOf('catalog/front.js')<page.indexOf('app.js'));
+assert(page.includes('<template id="catalogFiles">'));
 console.log({american:american.size});

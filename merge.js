@@ -1,8 +1,14 @@
 // Use identifiers for the shared catalog so remakes have independent state.
 // The original calendar has one entry per title. Preserve its keys to migrate
 // watchlists created by the 2026 edition without sending them off-device.
-function buildCatalog(original,parts,genres){
-  const byId=new Map(),films=[];
+function* catalogBatches(original,parts,genres){
+  const byId=new Map(),films=[],masks=new Map();
+  const needed=new Set(original.map(f=>f.id));
+  needed.add('tt28228084');
+  function genreNames(mask){
+    if(!masks.has(mask))masks.set(mask,genres.filter((g,i)=>mask&(1<<i)).join(', '));
+    return masks.get(mask);
+  }
   const topScore=(i,count)=>i?(i*count+6.5*25000)/(count+25000):0;
   const append=(fields,row)=>{
     const [tmdb,t,d,p,id,pop,gross,runtime,mask,director,score,votes,alt]=row||[];
@@ -25,7 +31,7 @@ function buildCatalog(original,parts,genres){
     f.art=!!(f.art||p||(!fields&&f.id));
     f.a=f.a||director;
     f.runtime=f.runtime||(runtime?runtime+' min':null);
-    f.genre=(f.genre||genres.filter((g,i)=>mask&(1<<i)).join(', ')).replace('Sci-Fi','Science Fiction').replace('N/A','');
+    f.genre=(f.genre||genreNames(mask)).replace('Sci-Fi','Science Fiction').replace('N/A','');
     f.i=f.i??(score?score/10:null);
     f.pop=pop||0;
     f.gross=gross||0;
@@ -36,7 +42,7 @@ function buildCatalog(original,parts,genres){
     films.push(f);
   };
   for(const part of parts)for(const row of part){
-    if(row[4])byId.set('tt'+row[4],row);
+    if(row[4]&&needed.has('tt'+row[4]))byId.set('tt'+row[4],row);
   }
   const used=new Set();
   for(const entry of original){
@@ -46,7 +52,17 @@ function buildCatalog(original,parts,genres){
     if(row)used.add(row);
     append(f,row);
   }
-  for(const part of parts)for(const row of part)if(!used.has(row))append(null,row);
+  yield;
+  for(const part of parts){
+    for(const row of part)if(!used.has(row))append(null,row);
+    yield;
+  }
   return films;
+}
+function buildCatalog(original,parts,genres){
+  const batches=catalogBatches(original,parts,genres);
+  let step;
+  do{step=batches.next()}while(!step.done);
+  return step.value;
 }
 if(typeof module!=='undefined')module.exports=buildCatalog;
