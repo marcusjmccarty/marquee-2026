@@ -107,28 +107,37 @@ function parseTrakt(data){
 }
 let transferIndex;
 function transferLookup(){
-  if(transferIndex)return transferIndex;
-  const imdb=new Map(),tmdb=new Map(),names=new Map();
+  if(transferIndex?.source===allCatalog)return transferIndex;
+  const imdb=new Map(),tmdb=new Map(),names=new Map(),titles=new Map();
   const add=(index,key,f)=>{
     if(key)index.set(key,index.has(key)&&index.get(key)!==f?null:f);
   };
   for(const f of allCatalog){
     add(imdb,f.id,f);
     if(f.tmdb)add(tmdb,String(f.tmdb),f);
-    for(const t of [f.t,f.alt])if(t)add(names,f.year+'|'+norm(t),f);
+    for(const t of [f.t,f.alt])if(t){
+      const title=norm(t);
+      add(names,f.year+'|'+title,f);
+      add(titles,title,f);
+    }
   }
-  return transferIndex={imdb,tmdb,names};
+  return transferIndex={imdb,tmdb,names,titles,source:allCatalog};
 }
 function matchFilms(rows){
-  const {imdb,tmdb,names}=transferLookup(),items=[],skips=[],keys=new Set();
+  const direct=rows.every(r=>byKey.has(r.key)&&!r.tmdb&&(!r.imdb||r.imdb===r.key));
+  const {imdb,tmdb,names,titles}=direct?{}:transferLookup(),items=[],skips=[],keys=new Set();
   let duplicates=0,invalid=0;
   for(const row of rows){
     const title=String(row.title||'').trim(),year=String(row.year||'');
     const id=String(row.imdb||'').toLowerCase().match(/tt\d+/)?.[0];
     const tm=String(row.tmdb||'').trim().replace(/^movie:/,'');
-    const a=id&&imdb.get(id),b=tm&&tmdb.get(tm);
+    const a=id&&imdb?.get(id),b=tm&&tmdb?.get(tm);
     let f=byKey.get(row.key)||a||b;
     if(!f&&!id&&!tm&&title&&year)f=names.get(year+'|'+norm(title));
+    if(!f&&row.slug&&!year&&!id&&!tm){
+      const dated=title.match(/^(.+) (\d{4})$/);
+      f=dated?names.get(dated[2]+'|'+norm(dated[1])):titles.get(norm(title));
+    }
     if(!f||id&&f.id&&id!==f.id||tm&&f.tmdb&&tm!==String(f.tmdb)||
         /^(tv(?! movie| short| special)|series|episode|show|game|person|video game)/i.test(String(row.kind||''))){
       skips.push([title,year,id||tm].filter(Boolean).join(' · ')||'Untitled row');
@@ -246,7 +255,7 @@ function applyImport(plan,destination){
 function transferFrame(title,body,back=true){
   show('<div class="copy entry transfer"><h2 id="dt">'+esc(title)+'</h2>'+body+
     '<div role="alert" id="transferError"></div>'+(back?'<button class="reset" id="transferBack">← Import / Export</button>':'')+'</div>');
-  if(back)$('transferBack').onclick=transferHome;
+  if(back)$('transferBack').onclick=()=>transferHome();
 }
 function skipSummary(skips){
   if(!skips.length)return '';
@@ -266,19 +275,20 @@ function previewRestore(plan){
   wireSkipped(plan.skips);
   if(total)$('confirmImport').onclick=()=>applyImport(plan);
 }
-function previewFilms(rows,label){
+function previewFilms(rows,label,notice=''){
   const {items,skips,duplicates,invalid}=matchFilms(rows);
   const reviews=items.filter(r=>r.review).length,ratings=items.filter(r=>r.rating).length;
-  let name=label.split('/').pop().replace(/\.[^.]+$/,'').trim().slice(0,120)||'Imported films';
+  let name=label.replace(/\.[^.]+$/,'').trim().slice(0,120)||'Imported films';
   const suggested=(ratings||reviews)?'list':/^watched$/i.test(name)?'watched':/^watchlist$/i.test(name)?'watch':'list';
   transferFrame('Review import','<p><strong>'+amount(items.length)+' matched</strong> · '+ratings+' rated · '+reviews+' reviewed</p>'+
+    (notice?'<p class="fine">'+esc(notice)+'</p>':'')+
     (duplicates?'<p>'+duplicates+' repeat entries skipped. The first entry for each film is kept.</p>':'')+
     (invalid?'<p>'+invalid+' invalid ratings left blank.</p>':'')+skipSummary(skips)+
     (items.length?'<ol class="sample">'+items.slice(0,5).map(r=>{
       const f=byKey.get(r.key);
       return '<li>'+esc(f.t)+' <small>'+f.year+(r.rating?' · '+r.rating+'/10':'')+'</small></li>';
     }).join('')+'</ol><label>Save to<select id="importTo"><option value="list">New list</option><option value="watch">Watchlist</option><option value="watched">Watched</option></select></label>'+
-    nameField(name)+'<label class="alsoSeen"><input id="alsoSeen" type="checkbox">Also mark these films watched</label><p id="importHint"></p><button class="primary" id="confirmImport">Import films</button>':'<p>Try a file with IMDb IDs, or movie titles and release years.</p>'));
+    nameField(name)+'<label class="alsoSeen"><input id="alsoSeen" type="checkbox">Also mark these films watched</label><p id="importHint"></p><button class="primary" id="confirmImport">Import films</button>':'<p>Try pasting IMDb movie links or titles with release years.</p>'));
   wireSkipped(skips);
   if(!items.length)return;
   const to=$('importTo'),field=$('listName');
@@ -313,7 +323,7 @@ function parseTransfer(text,label){
     return previewFilms(parseTrakt(data),label);
   }
   const listName=text.replace(/^\uFEFF/,'').startsWith('Letterboxd list export')&&csvRows(text.slice(0,text.indexOf('\nPosition,')+1))[2]?.[1];
-  previewFilms(parseFilmCsv(text),listName?listName+'.csv':label);
+  previewFilms(parseFilmCsv(text),listName?listName+'.csv':label.split('/').pop());
 }
 function chooseArchive(buffer){
   const files=archiveFiles(buffer);
@@ -331,56 +341,291 @@ function chooseArchive(buffer){
     btn.disabled=false;
   };
 }
-function transferHome(){
-  transferFrame('Import / Export',
-    '<p>Your lists live in this browser. Save a backup before changing devices or clearing browsing data.</p>'+
-    '<button class="primary" id="backup">Download full backup</button>'+
-    '<p class="fine">All lists, ranks, half-star ratings, reviews, Watchlist and Watched in one JSON file.</p>'+
-    '<h3>Import or restore</h3><p class="fine">Choose a backup, IMDb or TMDB CSV, Letterboxd CSV or ZIP, or Trakt movie JSON. Preview matches before saving.</p>'+
-    '<input type="file" id="importFile" aria-label="Choose a file to preview" accept=".json,.csv,.zip,.tsv"><div id="reading" role="status"></div>'+
-    '<h3>Export a list</h3><div class="exportRow"><select id="exportList" aria-label="List to export">'+
-    collections.map((l,i)=>'<option value="'+i+'" '+(l.id===activeId?'selected':'')+'>'+esc(l.name)+'</option>').join('')+
-    '<option value="watch">Watchlist</option><option value="watched">Watched</option></select>'+
-    '<select id="csvStyle" aria-label="CSV format"><option value="exact">Full CSV</option><option value="letterboxd">Letterboxd CSV</option><option value="imdb">IMDb-style CSV</option></select></div>'+
-    '<p class="fine" id="formatHint"></p><button class="secondary" id="exportCsv">Download CSV</button>',false);
-  const input=$('importFile'),csv=$('exportCsv');
-  if(view==='watch'||view==='watched')$('exportList').value=view;
-  if(!worldwide){
-    input.disabled=csv.disabled=true;
-    $('reading').textContent='Loading the movie catalog…';
-    requestWorld().then(()=>{
-      if(!input.isConnected)return;
-      input.disabled=csv.disabled=!worldwide;
-      $('reading').textContent=worldwide?'':'Reload the catalog to import or export CSV.';
-    });
+// A portable link contains only the name, ordered keys and optional scores.
+// Keep everything in the fragment. Never serialize review text into a URL.
+const shareBase='https://marcusjmccarty.github.io/marquee-2026/';
+const imdbId=/^tt\d{6,12}$/;
+function shareUrl(name,items,ratings){
+  const films=items.map(({key,rating})=>{
+    const token=imdbId.test(key)?key.slice(2):/^tmdb:\d+$/.test(key)?'m'+key.slice(5):
+      'k'+btoa(encodeURIComponent(key)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+    return token+(ratings&&rating?'.'+Math.round(rating*2):'');
+  });
+  const link=shareBase+'#list='+encodeURIComponent(name)+'&films='+films.join(',');
+  if(link.length>90000)throw Error('This list is too long for a link. Use the full CSV or a backup below.');
+  return link;
+}
+function decodeList(url){
+  const params=new URLSearchParams(url.hash.slice(1));
+  const name=params.get('list')?.trim().slice(0,120),films=params.get('films');
+  if(!name||!films||url.href.length>90000)throw Error('Incomplete link. Copy the entire list link and try again.');
+  const rows=films.split(',').map(token=>{
+    const parts=token.match(/^(\d{6,12}|m\d{1,12}|k[\w-]+)(?:\.(\d\d?))?$/);
+    if(!parts||+parts[2]>20)throw Error('Some movie IDs in this link are invalid.');
+    const id=parts[1];
+    const key=id[0]==='k'?decodeURIComponent(atob(id.slice(1).replaceAll('-','+').replaceAll('_','/'))):
+      id[0]==='m'?'tmdb:'+id.slice(1):'tt'+id;
+    return {key,title:key,rating:(parts[2]||0)/2};
+  });
+  return {name,rows};
+}
+// Accept only known public paths. Never relay an arbitrary host, fragment,
+// sign-in parameter or share token. Pasted movie links stay on the device.
+function publicPage(url){
+  if(url.protocol!=='https:'||url.username||url.password||url.port)return;
+  const path=url.pathname.replace(/\/$/,'');
+  if(/^(?:(?:www|m)\.)?imdb\.com$/.test(url.hostname)&&
+     /^\/(?:list\/ls\d+|user\/ur\d+\/watchlist)$/.test(path)){
+    const page=url.searchParams.get('page');
+    return {name:'IMDb',href:'https://www.imdb.com'+path+'/'+(/^[1-9]\d{0,3}$/.test(page)?'?page='+page:'')};
   }
+  if(/^(?:www\.)?letterboxd\.com$/.test(url.hostname)&&
+     /^\/[\w-]+\/(?:list\/[\w-]+|watchlist|films)(?:\/detail)?(?:\/page\/\d{1,4})?$/.test(path)){
+    return {name:'Letterboxd',href:'https://letterboxd.com'+path+'/'};
+  }
+}
+function movieLinks(text){
+  const rows=[],ids=new Set();
+  // Recognize title links in both plain text and copied HTML. Do not render
+  // or execute any part of the clipboard or a reader response.
+  const pattern=/https?:\/\/(?:(?:(?:www|m)\.)?imdb\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?title\/(tt\d{6,12})\b|(?:www\.)?themoviedb\.org\/movie\/(\d{1,12})\b|(?:www\.)?letterboxd\.com\/(?:[\w-]+\/)?film\/([\w-]+))/gi;
+  for(const [,imdb,tmdb,slug] of text.matchAll(pattern)){
+    const row=imdb?{imdb:imdb.toLowerCase()}:tmdb?{tmdb}:{slug,title:slug.replaceAll('-',' ')};
+    const token=imdb||tmdb||slug;
+    if(!ids.has(token)){rows.push(row);ids.add(token)}
+  }
+  return rows;
+}
+function pastedRows(text){
+  const rows=[];
+  for(const line of text.split(/\r?\n/)){
+    const links=movieLinks(line);
+    if(links.length){rows.push(...links);continue}
+    const ids=line.match(/\btt\d{6,12}\b/ig);
+    if(ids){for(const imdb of ids)rows.push({imdb:imdb.toLowerCase()});continue}
+    const title=line.trim().match(/^(?:\d+[.)]\s+)?(.+?)\s+\(?((?:18|19|20)\d\d)\)?(?:\s.*)?$/);
+    if(title)rows.push({title:title[1],year:title[2]});
+  }
+  return rows;
+}
+async function readPublicPage(page,signal){
+  const failed='Couldn’t read that public list. Open it, select and copy the films, then paste them here.';
+  let text;
+  try{
+    const res=await fetch('https://r.jina.ai/'+page.href,{signal,credentials:'omit',referrerPolicy:'no-referrer'});
+    if(!res.ok||Number(res.headers.get('content-length'))>4000000)throw Error();
+    text=await res.text();
+    if(text.length>4000000)throw Error();
+  }catch{throw Error(failed)}
+  if(/^(?:warning:.*(?:captcha|blocked)|.*verify (?:you are|you're) human)/im.test(text.slice(0,900)))throw Error(failed);
+  const body=text.split(/^#{0,5}\s*(?:Recently viewed|More like this|Related lists|More lists by|Other lists by|More to explore|You may also like|More from this user)\s*$/im)[0];
+  const rows=movieLinks(body).filter(r=>page.name==='IMDb'?r.imdb:r.slug);
+  if(!rows.length)throw Error(failed);
+  const heading=body.match(/^Title:\s*(.+)$/im)?.[1]||body.match(/^#\s+(.+)$/m)?.[1];
+  const name=heading?.replace(/\s*(?:[-|] IMDb|•.*Letterboxd|, a list by .*)$/i,'').trim()||page.name+' list';
+  return {name,rows,notice:page.name+' returned '+amount(rows.length)+' on this page. Check the order and count. Other pages must be imported separately.'};
+}
+async function readLink(text,signal){
+  text=text.trim();
+  if(!text||text.length>1000000)throw Error('Paste a list link or a selection of movies.');
+  let url;
+  if(!/\s/.test(text))try{url=new URL(text)}catch{}
+  if(url?.hash.startsWith('#list=')&&(url.origin+url.pathname===shareBase||
+      (url.origin===location.origin&&url.pathname===location.pathname)))return decodeList(url);
+  const page=url&&publicPage(url);
+  if(page)return readPublicPage(page,signal);
+  const rows=pastedRows(text);
+  if(!rows.length)throw Error('Paste a public IMDb or Letterboxd list URL, movie links, or titles like The Matrix (1999).');
+  return {name:'Imported films',rows};
+}
+async function ensureWorldwide(){
+  if(!worldwide)await requestWorld();
+  if(!worldwide)throw Error('The full catalog is unavailable. Check your connection and try again.');
+}
+async function previewLink(){
+  const submit=$('previewUrl'),field=$('importUrl'),error=$('transferError'),status=$('linkStatus');
+  if(submit.disabled)return;
+  const controller=new AbortController(),cancel=()=>controller.abort();
+  const timer=setTimeout(cancel,15000);
+  $('detail').addEventListener('close',cancel,{once:true});
+  submit.disabled=field.readOnly=true;
+  error.textContent='';
+  status.textContent='Reading movies…';
+  try{
+    const {name,rows,notice}=await readLink(field.value,controller.signal);
+    clearTimeout(timer);
+    if(!submit.isConnected||!$('detail').open||controller.signal.aborted)return;
+    status.textContent='Checking matches…';
+    if(!complete)await window.catalogReady;
+    if(!rows.every(r=>byKey.has(r.key||r.imdb)))await ensureWorldwide();
+    for(const r of rows)if(r.imdb&&byKey.has(r.imdb))r.key=r.imdb;
+    if(submit.isConnected&&$('detail').open&&!controller.signal.aborted)previewFilms(rows,name+'.csv',notice);
+  }catch(e){error.textContent=e.message||'Could not read this link.'}
+  finally{
+    clearTimeout(timer);
+    $('detail').removeEventListener('close',cancel);
+    submit.disabled=field.readOnly=false;
+    status.textContent='';
+  }
+}
+function exportSelection(){
+  const value=$('exportList').value,list=collections[+value],watch=value==='watch';
+  return list||{name:watch?'Watchlist':'Watched',items:Array.from(watch?saved:seen,key=>({key}))};
+}
+async function copyOutput(value,message){
+  const target=$('exportStatus'),fallback=$('copyFallback');
+  fallback.hidden=true;
+  target.textContent='';
+  try{
+    await navigator.clipboard.writeText(value);
+    target.textContent=message;
+  }catch{
+    target.textContent='Select and copy this text manually.';
+    fallback.hidden=false;
+    fallback.value=value;
+    fallback.focus();
+    fallback.select();
+  }
+}
+function imdbBlocks(items,ratings){
+  const blocks=[''];
+  for(const [i,item] of items.entries()){
+    const f=byKey.get(item.key);
+    if(!f)throw Error('Could not find all the movies. A backup keeps every entry.');
+    const name=f.t.replace(/[\[\]\r\n]/g,' ').trim();
+    const title=imdbId.test(f.id)?'[link='+f.id+']'+name+'[/link]':name;
+    const line=(i+1)+'. '+title+' ('+f.year+')'+(ratings&&item.rating?' · '+item.rating+'/10':'');
+    if(blocks.at(-1).length+line.length+2>9800)blocks.push('');
+    blocks[blocks.length-1]+=(blocks.at(-1)?'\r\n':'')+line;
+  }
+  return blocks;
+}
+function sendToImdb(items,ratings){
+  const parts=imdbBlocks(items,ratings),panel=$('imdbSteps');
+  panel.hidden=false;
+  panel.innerHTML='<a href="https://www.imdb.com/list/create/" target="_blank" rel="noopener noreferrer">Create an IMDb list ↗</a>'+
+    '<p class="fine">Paste into Description for a linked ranking. To add actual entries, use the editor to add each film below.</p>'+
+    (parts.length>1?'<p class="fine">This ranking needs '+parts.length+' descriptions. Copy each part to a separate list.</p><div class="parts">'+
+      parts.map((_,i)=>'<button data-part="'+i+'">Copy part '+(i+1)+'</button>').join('')+'</div>':'')+
+    '<details><summary>Add individual movies</summary><ol id="imdbRows"></ol></details>';
+  const rows=$('imdbRows');
+  let shown=0;
+  function more(){
+    const start=shown;
+    shown=Math.min(start+40,items.length);
+    rows.insertAdjacentHTML('beforeend',items.slice(start,shown).map(({key},i)=>{
+      const f=byKey.get(key),known=imdbId.test(f.id);
+      const href=known?'https://www.imdb.com/title/'+f.id+'/':'https://www.imdb.com/find/?s=tt&q='+encodeURIComponent(f.t+' '+f.year);
+      return '<li><a target="_blank" rel="noopener noreferrer" href="'+esc(href)+'">'+esc(f.t)+' ('+f.year+') ↗</a> '+
+        '<button data-copy-film="'+(i+start)+'">'+(known?'Copy ID':'Copy title')+'</button></li>';
+    }).join(''));
+    if(shown<items.length)rows.insertAdjacentHTML('afterend','<button id="moreImdb">Show more</button>');
+  }
+  panel.querySelector('details').ontoggle=e=>{if(e.target.open&&!shown)more()};
+  panel.onclick=e=>{
+    const b=e.target.closest('button');
+    if(!b)return;
+    if(b.id==='moreImdb'){b.remove();more();return}
+    if(b.hasAttribute('data-part'))copyOutput(parts[+b.dataset.part],'Part '+(+b.dataset.part+1)+' copied.');
+    if(b.hasAttribute('data-copy-film')){
+      const f=byKey.get(items[+b.dataset.copyFilm].key);
+      copyOutput(imdbId.test(f.id)?f.id:f.t,'Copied for '+f.t+'.');
+      b.textContent='Copy again';
+    }
+  };
+  return copyOutput(parts[0],(parts.length>1?'Part 1':'IMDb description')+' copied.');
+}
+function transferHome(shared=''){
+  transferFrame('Import / Export',
+    '<form id="linkForm"><label for="importUrl">Import movies</label>'+
+    '<textarea rows="2" id="importUrl" required spellcheck="false" autocapitalize="off" placeholder="Paste a list URL or movie links"></textarea>'+
+    '<p class="fine">Shared links and copied movies stay on this device. Public IMDb and Letterboxd list URLs go to Jina Reader.</p>'+
+    '<details class="pasteHelp"><summary>How to paste a private list</summary><p class="fine">Open the list, select the movies and copy them. Paste here to match IMDb, TMDB or Letterboxd movie links. You can also paste one title per line with its year, like The Matrix (1999).</p></details>'+
+    '<button id="previewUrl" class="primary">Preview import</button><div id="linkStatus" role="status"></div></form>'+
+    '<h3>Export a list</h3><select id="exportList" aria-label="List to export">'+
+    collections.map((l,i)=>'<option value="'+i+'" '+(l.id===activeId?'selected':'')+'>'+esc(l.name)+' · '+l.items.length+'</option>').join('')+
+    '<option value="watch">Watchlist · '+saved.size+'</option><option value="watched">Watched · '+seen.size+'</option></select>'+
+    '<label class="alsoSeen" id="ratingOption"><input id="shareScores" type="checkbox"> Include my ratings</label>'+
+    '<p class="fine" id="shareHint"></p><div class="exportRow"><button id="shareLink">Copy list link</button><button id="copyImdb">Copy for IMDb</button></div>'+
+    '<div role="status" id="exportStatus"></div><textarea id="copyFallback" aria-label="Text to copy" readonly hidden></textarea><div id="imdbSteps" hidden></div>'+
+    '<details id="fileTools"><summary>Backups &amp; CSV</summary>'+
+    '<p class="fine">Your data lives in this browser. Back up all lists, ratings, reviews, Watchlist and Watched before changing devices.</p>'+
+    '<button class="secondary" id="backup">Download full backup</button>'+
+    '<label>Restore a backup or import a file<input type="file" id="importFile" accept=".json,.csv,.zip,.tsv"></label><div id="reading" role="status"></div>'+
+    '<p class="fine">Accepts backup JSON, IMDb or TMDB CSV, Letterboxd ZIP or CSV, and Trakt JSON.</p>'+
+    '<label>Export the selected list<select id="csvStyle"><option value="exact">Full CSV</option><option value="letterboxd">Letterboxd CSV</option><option value="imdb">IMDb-style CSV</option></select></label>'+
+    '<p class="fine" id="formatHint"></p><button class="secondary" id="exportCsv">Download CSV</button></details>',false);
+  const field=$('importUrl'),error=$('transferError'),input=$('importFile'),csv=$('exportCsv');
+  $('linkForm').append(error);
+  $('linkForm').onsubmit=e=>{e.preventDefault();previewLink()};
+  field.onpaste=e=>{
+    const html=e.clipboardData?.getData('text/html');
+    if(field.readOnly||!html||html.length>4000000)return;
+    const links=[...new Set([...html.matchAll(/\bhref=["'](https?:\/\/[^"']+)["']/gi)].map(m=>m[1]).filter(href=>movieLinks(href).length))];
+    if(!links.length)return;
+    e.preventDefault();
+    field.setRangeText(links.join('\n'),field.selectionStart,field.selectionEnd,'end');
+  };
+  field.onkeydown=e=>{
+    if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();previewLink()}
+  };
+  const picker=$('exportList'),ratings=$('shareScores'),share=$('shareLink'),imdb=$('copyImdb');
+  if(view==='watch'||view==='watched')picker.value=view;
+  else if(!collections.length&&!saved.size&&seen.size)picker.value='watched';
+  function resetOutput(){
+    $('imdbSteps').hidden=$('copyFallback').hidden=true;
+    $('exportStatus').textContent='';
+  }
+  ratings.onchange=resetOutput;
+  picker.onchange=()=>{
+    resetOutput();
+    ratings.checked=false;
+    const {items}=exportSelection();
+    $('ratingOption').hidden=!items.some(r=>r.rating);
+    $('shareHint').textContent=items.length?'Anyone with the link can see the list name and order. Reviews stay private.':'Choose a list with films to export.';
+    share.disabled=imdb.disabled=csv.disabled=!items.length;
+  };
+  picker.onchange();
+  for(const b of [share,imdb,csv])b.onclick=async()=>{
+    const {name,items}=exportSelection(),status=$('exportStatus');
+    resetOutput();
+    try{
+      if(b===share)return await copyOutput(shareUrl(name,items,ratings.checked),'List link copied. Open it to preview the list.');
+      if(items.some(item=>!byKey.has(item.key))){
+        status.textContent='Looking up films…';
+        await ensureWorldwide();
+        if(!b.isConnected||!$('detail').open||status.textContent!=='Looking up films…')return;
+        status.textContent='';
+      }
+      if(b===imdb)return await sendToImdb(items,ratings.checked);
+      downloadFile(name+'.csv',listCsv(items,$('csvStyle').value),'text/csv;charset=utf-8');
+    }catch(e){status.textContent=e.message}
+  };
   $('backup').onclick=()=>downloadFile('movie-lists-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(makeBackup(),null,2),'application/json');
   $('csvStyle').onchange=()=>{
     $('formatHint').textContent=$('csvStyle').value==='exact'?'Includes exact half-star ratings, IDs and reviews.':
-      'Rounds to the nearest whole point out of 10. Use Full CSV for exact ratings.';
+      'Includes reviews. Rounds to the nearest whole point out of 10.';
   };
   $('csvStyle').onchange();
-  csv.onclick=()=>{
-    const value=$('exportList').value,list=collections[+value],watch=value==='watch';
-    const items=list?.items||Array.from(watch?saved:seen,key=>({key}));
-    downloadFile((list?.name||(watch?'Watchlist':'Watched'))+'.csv',listCsv(items,$('csvStyle').value),'text/csv;charset=utf-8');
-  };
   input.onchange=async()=>{
     const file=input.files[0];
     if(!file)return;
     input.disabled=true;
-    $('transferError').textContent='';
+    error.textContent='';
     $('reading').textContent='Checking matches…';
     try{
       const zip=/\.zip$/i.test(file.name);
       if(file.size>(zip?64:24)*1024*1024)throw Error('Choose a smaller file or split it into several CSVs.');
       const content=zip?await file.arrayBuffer():await file.text();
+      await ensureWorldwide();
       if(input.isConnected&&$('detail').open)zip?chooseArchive(content):parseTransfer(content,file.name);
     }catch(e){
-      if(input.isConnected)$('transferError').textContent=e instanceof SyntaxError||e instanceof RangeError?'Could not read this file. Check the format and try again.':e.message;
+      if(input.isConnected)error.textContent=e instanceof SyntaxError||e instanceof RangeError?'Could not read this file. Check the format and try again.':e.message;
     }finally{
       input.disabled=false;input.value='';
       if(input.isConnected)$('reading').textContent='';
     }
   };
+  if(shared){field.value=shared;previewLink()}
+  else field.focus({preventScroll:true});
 }

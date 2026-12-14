@@ -46,8 +46,9 @@ function remember(){
   clearTimeout(saveTimer);
   pages.set(pageKey(),snapshot());
   const data={view:route(),pages:[...pages],activeId};
-  try{sessionStorage.setItem(navKey,JSON.stringify(data))}catch{}
-  put('browsing-v1',data);
+  const json=JSON.stringify(data);
+  try{sessionStorage.setItem(navKey,json)}catch{}
+  try{localStorage.setItem(navKey,json)}catch{}
 }
 function scheduleSave(){
   clearTimeout(saveTimer);
@@ -58,7 +59,8 @@ function loadFilters(state){
   $('order').value='top';
   for(const id of fieldIds){
     const el=$(id),value=state?.fields?.[id];
-    if(el.type==='checkbox')el.checked=value===true;
+    if(id==='year')el.value=inCatalogYears().includes(value)?value:'';
+    else if(el.type==='checkbox')el.checked=value===true;
     else if(typeof value==='string'&&(el.type==='search'||[...el.options].some(o=>o.value===value)))el.value=value;
   }
   if(!activeList())$('unlisted').checked=false;
@@ -99,7 +101,7 @@ function switchView(next,listId=null,historyMove=false){
   if(view===next&&(!inList()||selectedListId===listId))return;
   cancelAnimationFrame(scheduled);
   remember();
-  if(view==='all')keepCatalogGrid();
+  keepCatalogGrid();
   view=next;
   selectedListId=inList()?listId:null;
   if(inList())activateList(listId);

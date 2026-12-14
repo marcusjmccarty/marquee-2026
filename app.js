@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const months=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,'and').replace(/[^\p{L}\p{N}]/gu,'');
+const norm=s=>/^[a-z\d ]+$/i.test(s)?s.toLowerCase().replaceAll(' ',''):s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,'and').replace(/[^\p{L}\p{N}]/gu,'');
 const icon=id=>'<svg aria-hidden="true"><use href="#'+id+'"/></svg>';
 const expanded={i:'IMDb',r:'Rotten Tomatoes',m:'Metacritic'};
 const format=(f,k)=>f[k]==null?'—':k==='i'?f.i.toFixed(1):k==='r'?f.r+'%':String(f.m);
@@ -93,42 +93,52 @@ function card(f,priority=false){
 }
 // Render complete rows just ahead of the viewport. Search and sorting always
 // operate on the whole catalog, including posters that have not been loaded.
-let results=[],shown=0,returnGrid=null;
+let results=[],shown=0;
+// Keep a few recently visited poster grids. Always check the ordering,
+// dates and review objects before reusing nodes after a navigation.
+const recentGrids=new Map();
 function keepCatalogGrid(){
-  const grid=$('main').querySelector('.grid');
-  if(!grid||!complete||shown>300){returnGrid=null;return}
-  returnGrid={grid,films:results.slice(0,shown),sort:$('order').value,year:$('year').value,kind:$('kind').value,scope};
+  const grid=$('main').querySelector('.grid'),key=pageKey();
+  if(!grid||!complete||shown>300)return;
+  recentGrids.delete(key);
+  recentGrids.set(key,{grid,films:results.slice(0,shown),sort:$('order').value,
+    year:$('year').value,kind:$('kind').value,list:currentList()});
+  if(recentGrids.size>3)recentGrids.delete(recentGrids.keys().next().value);
 }
 function reuseCatalogGrid(limit){
-  if(!returnGrid||view!=='all')return false;
-  const cached=returnGrid;
-  returnGrid=null;
-  if(cached.scope!==scope||cached.sort!==$('order').value||cached.year!==$('year').value||
+  const key=pageKey(),cached=recentGrids.get(key);
+  if(!cached)return false;
+  recentGrids.delete(key);
+  if(cached.sort!==$('order').value||cached.year!==$('year').value||cached.list!==currentList()||
      cached.kind!==$('kind').value||cached.films.length!==Math.min(results.length,Math.max(firstBatch,limit))||
      cached.films.some((f,i)=>results[i]!==f))return false;
-  // Saved state may have changed in another view. Reuse the images, but
-  // reconcile the controls before returning the grid to the document.
   const grid=cached.grid;
-  for(const btn of grid.querySelectorAll('.actions button')){
-    const kind=btn.className;
-    syncButton(btn,calendar[btn.dataset[kind]],kind);
+  for(let i=0;i<grid.children.length;i++){
+    const buttons=grid.children[i].lastElementChild.children;
+    const f=cached.films[i];
+    syncButton(buttons[0],f,'save');
+    syncButton(buttons[1],f,'seen');
+    syncButton(buttons[2],f,'star');
   }
-  $('main').replaceChildren(grid);
+  if(inList()){
+    $('main').innerHTML=listHeading();
+    $('main').append(grid);
+  }else $('main').replaceChildren(grid);
   shown=cached.films.length;
   $('more').hidden=shown===results.length;
   return true;
 }
-function loadMore(minimum=0){
+function loadMore(minimum=0,batch=60){
   const grid=$('main').querySelector('.grid');
   if(!grid||shown>=results.length)return;
-  const end=Math.min(results.length,Math.max(minimum,shown?shown+60:firstBatch));
+  const end=Math.min(results.length,Math.max(minimum,shown?shown+batch:firstBatch));
   grid.insertAdjacentHTML('beforeend',results.slice(shown,end).map((f,i)=>card(f,shown===0&&i<5&&window.scrollY<80)).join(''));
   shown=end;
   $('more').hidden=shown===results.length;
 }
 if('IntersectionObserver' in window){
   const observer=new IntersectionObserver(entries=>{
-    if(entries.some(e=>e.isIntersecting))loadMore();
+    if(entries.some(e=>e.isIntersecting))loadMore(0,20);
   },{rootMargin:'360px 0px'});
   observer.observe($('more'));
 }
@@ -149,7 +159,8 @@ function charts(personal=false){
   if(!chartCache.has(source)){
     const orders=new Map();
     if(preordered.has(source))orders.set('top',source);
-    let rankings,best;
+    let rankings,best,yearRows;
+    const yearOrders=new Map();
     chartCache.set(source,{
       sorted(sort){
         if(!orders.has(sort)){
@@ -157,6 +168,24 @@ function charts(personal=false){
           orders.set(sort,source.slice().sort((a,b)=>compareFilms(a,b)||a.n-b.n));
         }
         return orders.get(sort);
+      },
+      inYear(year,sort){
+        if(!yearRows){
+          yearRows=new Map();
+          for(const f of this.sorted('top')){
+            if(!yearRows.has(f.year))yearRows.set(f.year,[]);
+            yearRows.get(f.year).push(f);
+          }
+        }
+        const rows=yearRows.get(year)||[];
+        if(sort==='top')return rows;
+        const key=year+'-'+sort;
+        if(!yearOrders.has(key)){
+          if(yearOrders.size>=12)yearOrders.delete(yearOrders.keys().next().value);
+          const cmp=compare(sort);
+          yearOrders.set(key,rows.slice().sort((a,b)=>cmp(a,b)||a.n-b.n));
+        }
+        return yearOrders.get(key);
       },
       get top250(){
         if(!best){
@@ -184,7 +213,7 @@ function settings(){
   const options=choices.map(([id,label,detail])=>'<button class="choice" data-scope="'+id+'" aria-pressed="'+(scope===id)+'" '+(id==='us'&&!usCatalog.length?'disabled':'')+'><span>'+label+'<small>'+detail+'</small></span>'+icon('checked')+'</button>').join('');
   show('<div class="copy entry choices"><h2 id="dt">Settings</h2><h3>Movie catalog</h3>'+options+'<p>Applies to browsing and finding films to add. Your saved films stay visible in every list.</p><button class="reset" id="openTransfer">Import, export &amp; backups</button><button class="reset" id="coverage">Sources &amp; coverage</button></div>');
   $('coverage').onclick=about;
-  $('openTransfer').onclick=openTransfers;
+  $('openTransfer').onclick=()=>openTransfers();
   $('inside').querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>{
     $('detail').close();
     if(scope===b.dataset.scope)return;
@@ -245,6 +274,7 @@ function render(keepPosition=false,state=null){
   counts();
   const filterCount=[kind,period,rated,art,unlisted,unseen,genre,month,minGross,popular].filter(Boolean).length;
   $('active').textContent=filterCount||'';
+  $('filterTotal').textContent=filterCount?' · '+filterCount:'';
   $('yearText').textContent=year||'All Years';
   $('filters').title='Years, categories and filters'+(isOrdered()?'':' · '+$('order').selectedOptions[0].textContent);
   $('categories').hidden=isOrdered();
@@ -288,17 +318,17 @@ function render(keepPosition=false,state=null){
   const chart=charts(!!list),top250=sort==='best'?chart.top250:null,popRanks=popular?chart.popular:null;
   const preSorted=!list&&!(kind&&(sort==='date'||sort==='latest'));
   const source=list?list.map(key=>byKey.get(key)).filter(Boolean):top250?[...top250]:
-    preSorted?chart.sorted(sort):discovery();
+    year&&!kind?chart.inYear(year,sort):preSorted?chart.sorted(sort):discovery();
   // While typing, a longer query can only narrow the previous set. Save
   // the original ordering before lifting exact title matches to the top.
-  const simple=!filterCount&&!year&&!list;
+  const simple=!filterCount&&!list;
   const candidates=simple&&search&&lastSearch?.source===source&&search.startsWith(lastSearch.query)?lastSearch.rows:source;
   results=simple?search?candidates.filter(f=>searchable(f).includes(search)):source:source.filter(f=>{
     if(year&&f.year!==year)return false;
     if(kind&&(kind==='calendar'?!f.us:kind!==f.k))return false;
     if(month&&+(kind?f.us:f.d).slice(5,7)!==month)return false;
     if(top250&&list&&!top250.has(f))return false;
-    if(genre&&!f.genre?.split(', ').includes(genre))return false;
+    if(genre&&!(f.genres??=f.genre?.split(', ')||[]).includes(genre))return false;
     if(unlisted&&starred.has(f.key)||unseen&&seen.has(f.key))return false;
     if(period&&((period==='soon')!==f.soon)||art&&!f.art)return false;
     if(minGross&&f.gross<minGross||popular&&popRanks.get(f)>popular)return false;
@@ -422,7 +452,7 @@ function openFilm(n){
 function about(){
  const link=(url,t)=>'<a href="'+url+'" rel="noopener noreferrer" target="_blank">'+t+'</a>';
  show('<div class="copy"><h2 id="dt">About the films</h2>'+
-   '<p>Tap the eye to mark a film watched or the bookmark to save it for later. The star adds to the list named in the banner. Use that menu to switch lists, open one, or create a new one. Drag films or tap a yellow number to change their order. Choose Rate &amp; review for a score in half-star steps. Lists are stored in this browser. Use Import / Export in the list menu to save a copy or move to another device.</p>'+
+   '<p>Tap the eye to mark a film watched or the bookmark to save it for later. The star adds to the list named in the banner. Use that menu to switch lists, open one, or create a new one. Drag films or tap a yellow number to change their order. Choose Rate &amp; review for a score in half-star steps. Lists are stored in this browser. Use Import / Export in the list menu to paste a public link, share a ranking or save a full backup.</p>'+
    '<h3>How the lists work</h3>'+
    '<p>Top rated uses IMDb scores with a starting weight of 25,000 votes at 6.5. That limits the effect of small samples. Top 250 all time uses the same calculation within the selected catalog. This is an independent ranking.</p>'+
    '<p>Most popular uses TMDB’s December 13, 2026 popularity snapshot. Box office uses reported worldwide grosses in US dollars, without inflation adjustments. Films without figures appear last. Open a poster for the full date and scores.</p>'+
@@ -435,10 +465,8 @@ function panel(open){
   $('panel').hidden=!open;
   $('filters').setAttribute('aria-expanded',open);
   if(open&&!wasOpen){
-    const y=$('year').value||years[0];
-    $('decade').value=decadeOf(y);
-    jumpTo(y);
-    $('panel').scrollTop=0;
+    fillYears();
+    showSection('years');
   }
 }
 function jumpTo(y){
@@ -513,24 +541,46 @@ window.addEventListener('blur',()=>finishDrag(false));
 
 $('months').innerHTML=['All months',...months].map((s,i)=>'<option value="'+i+'">'+s+'</option>').join('');
 const years=front.years;
-const decadeOf=y=>Math.floor(+y/10)*10;
-$('year').innerHTML='<option value="">All Years</option>'+years.map(y=>'<option>'+y+'</option>').join('');
-$('decade').innerHTML=[...new Set(years.map(decadeOf))].map(y=>'<option value="'+y+'">'+y+'s</option>').join('');
-$('yearGrid').innerHTML=years.map(y=>'<button data-year="'+y+'">'+y+'</button>').join('');
-$('orders').innerHTML=Array.from($('order').options,opt=>'<button data-order="'+opt.value+'">'+opt.textContent+icon('checked')+'</button>').join('');
-$('decade').onchange=()=>jumpTo(years.find(y=>decadeOf(y)===+$('decade').value));
-$('yearGrid').onscroll=()=>{
+const usYears=years.filter(year=>year>=front.firstAmericanYear);
+function inCatalogYears(){
+  return view==='all'&&scope==='us'?usYears:years;
+}
+// Only build the year buttons when the menu is used. A saved list can
+// contain films from any country, even while discovery is set to US.
+function fillYears(){
   const grid=$('yearGrid');
-  if(grid.hidden||!grid.clientHeight)return;
-  let columns=1;
-  while(columns<5&&grid.children[columns].offsetTop===grid.children[0].offsetTop)columns++;
-  const h=grid.children[columns].offsetTop-grid.children[0].offsetTop;
-  const row=years[columns*Math.max(0,Math.floor((grid.scrollTop+4)/h))];
-  if(row)$('decade').value=decadeOf(row);
-};
+  let available=inCatalogYears();
+  if(view==='watch'||view==='watched'||inList()){
+    const keys=inList()?currentList().items.map(i=>i.key):view==='watch'?saved:seen;
+    const present=new Set();
+    for(const key of keys){
+      const f=byKey.get(key);
+      if(f)present.add(f.year);
+      else if(!worldwide)return drawYears(available);
+    }
+    if($('year').value)present.add($('year').value);
+    available=years.filter(y=>present.has(y));
+  }
+  drawYears(available);
+  function drawYears(rows){
+    const id=rows.join();
+    if(grid.dataset.years===id)return;
+    grid.dataset.years=id;
+    grid.innerHTML=rows.map(y=>'<button data-year="'+y+'" aria-pressed="'+(y===$('year').value)+'">'+y+'</button>').join('');
+  }
+}
+function showSection(name){
+  const el=$('panel');
+  el.dataset.section=name;
+  for(const btn of el.querySelectorAll('button[data-section]'))btn.setAttribute('aria-pressed',btn.dataset.section===name);
+  el.scrollTop=0;
+  if(name==='years')jumpTo($('year').value||years[0]);
+}
+$('orders').innerHTML=Array.from($('order').options,opt=>'<button data-order="'+opt.value+'">'+opt.textContent+icon('checked')+'</button>').join('');
 $('panel').onclick=e=>{
   const b=e.target.closest('button');
   if(!b)return;
+  if(b.dataset.section)return showSection(b.dataset.section);
   if(b.hasAttribute('data-year')){
     $('year').value=b.dataset.year;
     $('year').onchange();
@@ -562,7 +612,7 @@ $('filters').onclick=()=>{
 $('apply').onclick=()=>{panel(false);$('filters').focus()};
 $('clear').onclick=()=>{clear();$('order').value='top';jumpTo(years[0]);update()};
 $('panel').onchange=e=>{
-  if(['decade','year','order'].includes(e.target.id))return;
+  if(['year','order'].includes(e.target.id))return;
   if($('kind').value)$('year').value='';
   update();
 };
@@ -600,7 +650,7 @@ document.addEventListener('keydown',e=>{
     hideToast();
     finishDrag(false);
   }
-  if(e.key==='/'&&!$('detail').open&&e.target!==$('search')&&!e.metaKey&&!e.ctrlKey){
+  if(e.key==='/'&&!$('detail').open&&!e.target.matches('input,textarea,select')&&!e.metaKey&&!e.ctrlKey){
     e.preventDefault();
     panel(false);
     $('search').focus();
@@ -622,6 +672,7 @@ window.addEventListener('storage',e=>{
 });
 initListMenu();
 initNavigation();
+checkSharedLink();
 // The starter rows keep the same numeric IDs across the domestic and
 // worldwide snapshots. Index by that ID even when a country is absent.
 function attachCatalog(films,american,full,sorted=false){
@@ -642,7 +693,9 @@ function attachCatalog(films,american,full,sorted=false){
   worldwide=full;
   if(sorted){preordered.add(american);preordered.add(films)}
   chartCache.clear();
+  recentGrids.clear();
   lastSearch=null;
+  if(!$('panel').hidden)fillYears();
   if(state){
     render(false,state);
     if(!pendingPage)scrollToState(state);

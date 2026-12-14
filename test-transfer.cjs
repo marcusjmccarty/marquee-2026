@@ -12,6 +12,7 @@ for(const el of d.querySelectorAll('script[src]')){
   if(el.getAttribute('src').startsWith('finish.js'))for(const part of q('#catalogFiles').content.querySelectorAll('script'))script(part);
   script(el);
 }
+run(fs.readFileSync('transfer.js','utf8'));
 const imdb='Position,Const,Description,Title,Year,IMDb Rating,Your Rating,Title Type\r\n'+
  '2,tt0068646,"A ""classic"", yes\r\nindeed",The Godfather,1972,9.2,8,Movie\r\n'+
  '1,tt0111161,Loved it,The Shawshank Redemption,1994,9.3,9,Movie\r\n'+

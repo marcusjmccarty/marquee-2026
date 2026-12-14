@@ -17,7 +17,6 @@ function activateList(id,persist=true){
   $('targetName').textContent=label||'My List';
   $('targetList').title=label?'My lists · Stars add to '+label:'My lists · Choose or create a list';
   $('targetList').setAttribute('aria-label',$('targetList').title);
-  $('targetList').classList.toggle('hasList',!!label);
 }
 function readCollections(){
   const lists=get('lists',[]);
@@ -53,10 +52,13 @@ function chooseTarget(){
   if(!$('listPanel').hidden)return closeListMenu();
   panel(false);
   hideToast();
+  $('findList').hidden=collections.length<6;
+  $('findList').value='';
+  $('noLists').hidden=true;
   $('listOptions').innerHTML=collections.length?collections.map(l=>{
     const name=esc(l.name),id=esc(l.id),current=activeId===l.id;
-    return '<div class="listOption"><button class="selectTarget" aria-pressed="'+current+'" data-target="'+id+'" title="'+(current?'Active list · ':'Send stars to ')+name+'">'+icon('star')+
-      '<span>'+name+'<small>'+amount(l.items.length)+(current?' · Active':'')+'</small></span></button>'+
+    return '<div class="listOption"><button class="selectTarget" aria-pressed="'+current+'" data-target="'+id+'" aria-label="'+(current?'Active list · ':'Send stars to ')+name+'" title="'+(current?'Active list · ':'Send stars to ')+name+'">'+icon('checked')+
+      '<span>'+name+'<small>'+amount(l.items.length)+(current?' · Active':inList()?' · Switch list':' · Select for stars')+'</small></span></button>'+
       '<button class="goList" data-go-list="'+id+'" aria-label="Open '+name+'">Open '+icon('down')+'</button></div>';
   }).join(''):'<p>Make a list to start adding films with the star.</p>';
   $('listPanel').hidden=false;
@@ -64,33 +66,76 @@ function chooseTarget(){
   positionListMenu();
   const options=$('listOptions');
   const active=options.querySelector('[aria-pressed=true]');
-  options.scrollTop=active?active.parentElement.offsetTop:0;
+  options.scrollTop=active?Math.max(0,active.parentElement.offsetTop-options.clientHeight/3):0;
 }
-// The optional file tools load after the first grid. A very early click
-// can still open the dialog while that script is downloading.
-function openTransfers(){
-  if(typeof transferHome==='function')return transferHome();
-  show('<div class="copy entry"><h2 id="dt">Import / Export</h2><p id="loadingTransfer">Loading file tools…</p></div>');
-  const el=$('loadingTransfer'),script=$('transferScript');
-  const ready=()=>{
-    if(!el.isConnected||!$('detail').open)return;
-    if(typeof transferHome==='function')transferHome();
-    else el.textContent='Reload this page to try loading the file tools again.';
-  };
-  if(document.readyState==='complete')ready();
-  else{
-    script.addEventListener('load',ready,{once:true});
-    script.addEventListener('error',ready,{once:true});
-  }
+// Leave transfer code off the critical path. Load only after an explicit
+// request, or when following one of this site's shared list links.
+let transferLoader;
+function loadTransfers(){
+  if(typeof transferHome==='function')return Promise.resolve();
+  if(!transferLoader)transferLoader=new Promise((resolve,reject)=>{
+    const el=document.createElement('script');
+    el.src='transfer.js?v=9';
+    el.onload=resolve;
+    el.onerror=()=>{transferLoader=null;el.remove();reject(Error('Transfer tools unavailable.'))};
+    document.head.append(el);
+  });
+  return transferLoader;
 }
+function openTransfers(shared=''){
+  if(typeof transferHome==='function')return transferHome(shared);
+  show('<div class="copy entry"><h2 id="dt">Import / Export</h2><p id="loadingTransfer">Opening…</p></div>');
+  const el=$('loadingTransfer');
+  loadTransfers().then(()=>{
+    if(el.isConnected&&$('detail').open)transferHome(shared);
+  }).catch(()=>{el.textContent='Could not load these tools. Close this window and try again.'});
+}
+function checkSharedLink(){
+  if(!location.hash.startsWith('#list='))return;
+  const link=location.href;
+  history.replaceState(history.state,'',location.pathname+location.search);
+  openTransfers(link);
+}
+window.addEventListener('hashchange',checkSharedLink);
 function initListMenu(){
   window.addEventListener('resize',positionListMenu);
+  $('findList').oninput=()=>{
+    const query=norm($('findList').value);
+    let matches=0;
+    for(const [i,row] of [...$('listOptions').children].entries()){
+      row.hidden=!norm(collections[i].name).includes(query);
+      if(!row.hidden)matches++;
+    }
+    $('noLists').hidden=!!matches;
+    $('listOptions').scrollTop=0;
+  };
+  $('listPanel').onkeydown=e=>{
+    if(!['ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(e.key))return;
+    const focused=e.target.closest('.listOption');
+    if(!focused&&e.key!=='ArrowDown')return;
+    const rows=[...$('listOptions').querySelectorAll('.listOption:not([hidden])')];
+    if(!rows.length)return;
+    const idx=rows.indexOf(focused);
+    const next=e.key==='ArrowUp'?Math.max(0,idx-1):e.key==='ArrowDown'?Math.min(rows.length-1,idx+1):idx;
+    const open=e.key==='ArrowRight'||(e.key!=='ArrowLeft'&&e.target.matches('.goList'));
+    e.preventDefault();
+    rows[next].querySelector(open?'.goList':'.selectTarget').focus();
+  };
+  $('targetList').onkeydown=e=>{
+    if(e.key!=='ArrowDown')return;
+    e.preventDefault();
+    if($('listPanel').hidden)chooseTarget();
+    ($('listOptions').querySelector('[aria-pressed=true]')||$('newTarget')).focus();
+  };
   $('listOptions').onclick=e=>{
     const b=e.target.closest('button');
     if(!b)return;
     closeListMenu(true);
     if(b.dataset.goList)openList(b.dataset.goList);
-    else if(b.dataset.target&&b.dataset.target!==activeId)setTarget(b.dataset.target);
+    else if(b.dataset.target&&b.dataset.target!==activeId){
+      setTarget(b.dataset.target);
+      if(!inList()&&activeList())tell('Stars add to '+activeList().name,'Open',()=>openList(activeId));
+    }
   };
   $('newTarget').onclick=()=>{closeListMenu(true);filmListForm(false,{})};
   $('lists').onclick=()=>closeListMenu(true);

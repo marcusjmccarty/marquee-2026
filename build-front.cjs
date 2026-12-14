@@ -18,6 +18,7 @@ const front={
   packets,
   critics:Object.keys(window.CRITICS).length,count:films.length,american:us.length,parts:parts.length,
   years:[...new Set(films.map(f=>f.year))].sort().reverse(),
+  firstAmericanYear:us.reduce((year,f)=>f.year<year?f.year:year,"9999"),
   genres:window.GENRES,
   keys:first.filter(f=>window.AMERICAN_KEYS.has(f.key)).map(f=>f.key),
   films:first

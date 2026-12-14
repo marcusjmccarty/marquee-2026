@@ -70,7 +70,9 @@ for(const key of american)assert(keys.has(key),key);
 assert(american.has('The Odyssey'));
 assert(american.has('tt0111161'));
 assert(!american.has(catalog.find(f=>f.t==='Ne Zha 2').key));
-assert(page.indexOf('catalog/front.js')<page.indexOf('app.js'));
+assert(page.includes('src="start.js?')&&page.indexOf('start.js')<page.indexOf('finish.js'));
+assert(!page.includes('id="decade"'));
+require('./build-start.cjs').verify();
 assert(page.includes('<template id="catalogFiles">'));
 console.log({american:american.size});
 

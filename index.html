@@ -8,17 +8,13 @@
 <meta name="description" content="Browse films by year, mark what you’ve watched and rank your favorites.">
 <link rel="icon" href="mark.svg?v=4">
 <link rel="preconnect" href="https://image.tmdb.org">
-<link rel="preconnect" href="https://images.metahub.space">
-<link rel="preconnect" href="https://live.metahub.space">
+<link rel="dns-prefetch" href="https://images.metahub.space">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&amp;family=DM+Sans:wght@400;500;600;700;800;900;1000&amp;display=swap">
-<link rel="stylesheet" href="style.css?v=8">
-<script defer src="catalog/front.js?v=8"></script>
-<script defer src="merge.js?v=8"></script>
-<script defer src="lists.js?v=8"></script>
-<script defer src="navigation.js?v=8"></script>
-<script defer src="app.js?v=8"></script>
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&amp;family=DM+Sans:wght@400..1000&amp;display=swap">
+<link rel="stylesheet" href="style.css?v=9">
+<script defer src="start.js?v=9"></script>
 <template id="catalogFiles">
+<script src="merge.js?v=9"></script>
 <script src="films.js?v=3"></script>
 <script src="catalog/films00.js"></script>
 <script src="catalog/films01.js"></script>
@@ -44,8 +40,8 @@
 <script src="catalog/scores1.js"></script>
 <script src="catalog/scores2.js"></script>
 </template>
-<script defer src="finish.js?v=8"></script>
-<script defer fetchpriority="low" id="transferScript" src="transfer.js?v=8"></script>
+<script defer src="finish.js?v=9"></script>
+
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
@@ -75,20 +71,25 @@
     </nav>
     <section id="listPanel" aria-label="My lists" hidden>
       <div class="listTop"><h2>My lists</h2><button id="lists" data-view="lists">View all lists <span aria-hidden="true">→</span></button></div>
+      <input id="findList" type="search" aria-label="Search my lists" autocomplete="off" placeholder="Find a list" hidden>
       <div id="listOptions"></div>
+      <p id="noLists" hidden>No matching lists</p>
       <div class="listFoot"><button id="newTarget"><svg aria-hidden="true"><use href="#plus"/></svg>New list</button><button id="transferLists">Import / Export</button></div>
     </section>
     <div class="tools">
       <label class="search"><svg aria-hidden="true"><use href="#find"/></svg><input id="search" type="search" placeholder="Search films" autocomplete="off" aria-label="Search by title or director"><kbd>/</kbd></label>
     </div>
     <button id="settings" title="Settings" aria-label="Settings" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#gear"/></svg></button>
-    <div id="panel" hidden role="region" aria-label="Years, categories and filters">
+    <div id="panel" data-section="years" hidden role="region" aria-label="Years, categories and filters">
+      <div class="menuSections" role="group" aria-label="Browse options">
+        <button data-section="years" aria-pressed="true">Year</button>
+        <button data-section="categories" aria-pressed="false">Categories</button>
+        <button data-section="refine" aria-pressed="false">Filters<span id="filterTotal"></span></button>
+      </div>
       <div class="menuBody">
         <section class="years">
-          <div class="row"><h2>Release year</h2>
-            <select id="decade" aria-label="Jump to decade"></select>
-          </div>
-          <select id="year" hidden aria-label="Release year"></select>
+          <h2>Release year</h2>
+          <input id="year" type="hidden">
           <button data-year="" id="allYears">All Years</button>
           <div id="yearGrid" role="group" aria-label="Years"></div>
         </section>
@@ -104,14 +105,14 @@
           <div class="fields">
       <label>Genre<select id="genre"><option value="">All genres</option></select></label>
       <label>Month<select id="months"></select></label>
-      <label>2026 type<select id="kind"><option value="">All films</option><option value="calendar">Screenings</option><option value="Wide">Wide</option><option value="Limited">Limited</option><option value="Reissue">Reissues</option><option value="Event">Events</option><option value="Carryover">Carryovers</option></select></label>
+      <label>Theaters<select id="kind"><option value="">All films</option><option value="calendar">2026 releases</option><option value="Wide">Wide · 2026</option><option value="Limited">Limited · 2026</option><option value="Reissue">Reissues · 2026</option><option value="Event">Events · 2026</option><option value="Carryover">Carryovers · 2026</option></select></label>
       <label>Box office<select id="gross"><option value="">Any gross</option><option value="1">Reported</option><option value="10000000">$10M+</option><option value="100000000">$100M+</option><option value="500000000">$500M+</option><option value="1000000000">$1B+</option></select></label>
       <label>Popularity<select id="popular"><option value="">All titles</option><option value="100">Top 100</option><option value="500">Top 500</option><option value="1000">Top 1,000</option></select></label>
       <label>Dates<select id="period"><option value="">All dates</option><option value="out">Released</option><option value="soon">Upcoming</option></select></label>
-      <label>Ratings<select id="rated"><option value="">Any ratings</option><option value="all">All three</option><option value="i">IMDb 7.0+</option><option value="r">RT 80%+</option><option value="m">MC 75+</option></select></label>
+      <label>Ratings<select id="rated"><option value="">Any ratings</option><option value="all">All 3 scores</option><option value="i">IMDb 7.0+</option><option value="r">RT 80%+</option><option value="m">MC 75+</option></select></label>
       <label class="check"><input type="checkbox" id="unseen"> Hide watched films</label>
-      <label class="check"><input type="checkbox" id="art"> With posters</label>
-      <label class="check"><input type="checkbox" id="unlisted"> Hide films on this list</label>
+      <label class="check"><input type="checkbox" id="art"> Only films with posters</label>
+      <label class="check"><input type="checkbox" id="unlisted"> Hide films on my list</label>
           </div>
         </section>
       </div>
