@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head><base href="../../">
+<script>
+for(const key of ['localStorage','sessionStorage']){
+ const values=new Map();
+ Object.defineProperty(window,key,{value:{
+ getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,String(v)),
+ removeItem:k=>values.delete(k),clear:()=>values.clear()
+ }});
+}
+localStorage.setItem('marquee26-lists',JSON.stringify([
+ {id:'a',name:'Best of 2026',items:[{key:'How to Make a Killing',review:'',rating:8}]},
+ {id:'b',name:'Weekend movies and old favorites',items:[]}
+]));
+history.replaceState(null,'');
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#151516">
+<title>Films</title>
+<meta name="description" content="Browse films by year, mark what you’ve watched and rank your favorites.">
+<link rel="icon" href="mark.svg?v=4">
+<link rel="preconnect" href="https://image.tmdb.org">
+<link rel="dns-prefetch" href="https://images.metahub.space">
+<!-- first posters -->
+<script>(()=>{if(location.protocol==="file:"||location.hash.startsWith("#list="))return;let r=["9cqNxx0GxF0bflZmeSMuL5tnGzr.jpg","3bhkrj58Vtu7enYsRolD1fZdja1.jpg","qJ2tW6WMUDux911r6m7haRef0WH.jpg","rCzpDGLbOoPwLjy3OAm5NUPOTrC.jpg","sF1U4EUQS8YHUYjNl3pMGNIQyr0.jpg"];try{const t="marquee26-browsing-v1",e=JSON.parse(sessionStorage.getItem(t)||localStorage.getItem(t));if(e){if(e.scope!==JSON.parse(localStorage.getItem("marquee26-scope")||'"us"')||history.state?.filmView&&history.state.filmView!==e.view)return;r=e.posters||[]}}catch{return}const o=innerWidth<=620?2:innerWidth<=760?3:innerWidth<=980?4:5;for(const t of r.slice(0,o)){if(!/^[a-zA-Z0-9]+\.jpg$/.test(t))continue;const e=document.createElement("link");e.rel="preload",e.as="image",e.fetchPriority="high",e.referrerPolicy="no-referrer",e.href="https://image.tmdb.org/t/p/"+(navigator.connection?.saveData?"w185":"w342")+"/"+t,document.head.append(e)}})();</script>
+<!-- end first posters -->
+<link rel="preload" href="assets/fonts/dmsans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="qa/speed17/new-style.css">
+<script defer src="qa/speed17/new-start.js" fetchpriority="high"></script>
+<script defer src="qa/speed17/next.js"></script>
+<template id="catalogFiles">
+<script src="merge.js?v=11"></script>
+<script src="films.js?v=3"></script>
+<script src="catalog/films00.js"></script>
+<script src="catalog/films01.js"></script>
+<script src="catalog/films02.js"></script>
+<script src="catalog/films03.js"></script>
+<script src="catalog/films04.js"></script>
+<script src="catalog/films05.js"></script>
+<script src="catalog/films06.js"></script>
+<script src="catalog/films07.js"></script>
+<script src="catalog/films08.js"></script>
+<script src="catalog/films09.js"></script>
+<script src="catalog/films10.js"></script>
+<script src="catalog/films11.js"></script>
+<script src="catalog/films12.js"></script>
+<script src="catalog/films13.js"></script>
+<script src="catalog/films14.js"></script>
+<script src="catalog/films15.js"></script>
+<script src="catalog/films16.js"></script>
+<script src="catalog/films17.js"></script>
+<script src="catalog/films18.js"></script>
+<script src="catalog/american.js"></script>
+<script src="catalog/scores0.js"></script>
+<script src="catalog/scores1.js"></script>
+<script src="catalog/scores2.js"></script>
+</template>
+<script defer src="catalog/openings.js?v=13"></script>
+<script defer src="qa/speed17/new-finish.js"></script>
+
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+<symbol viewBox="0 0 24 24" id="find"><circle cx="10.75" cy="10.75" r="7.25"/><path d="m16 16 5 5"/></symbol>
+<symbol viewBox="0 0 24 24" id="mark"><path d="M6 3.5h12a1 1 0 0 1 1 1V21l-7-4.7L5 21V4.5a1 1 0 0 1 1-1z"/></symbol>
+<symbol viewBox="0 0 24 24" id="gear"><path d="M9.75 2h4.5l.58 2.5 1.66.96 2.5-.75 2.25 3.9-1.89 1.77v3.24l1.89 1.77-2.25 3.9-2.5-.75-1.66.96-.58 2.5h-4.5l-.58-2.5-1.66-.96-2.5.75-2.25-3.9 1.89-1.77v-3.24L2.76 8.61l2.25-3.9 2.5.75 1.66-.96Z"/><circle cx="12" cy="12" r="3.35"/></symbol>
+<symbol viewBox="0 0 24 24" id="cross"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol viewBox="0 0 24 24" id="down"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol viewBox="0 0 24 24" id="tomato"><path fill="#ff402e" d="M11 5C1 3-2 17 7 21q5 2.7 11-.8C25 15 22 3 13 5z"/><path fill="#28c860" d="M11 5Q6 1 4.5 5q4-.6 4.1 1Q5 7.4 5 10q2.5-2.1 5-2-1 2 1 3 2-3.3 3.5-3 2.5.2 3.7 1.2Q18 7 15 5.8q1.5-1 4.6-.8Q17 2 13 4.6Q13 2 16 1l-3-.5Q10.5 3 11 5"/></symbol>
+<symbol viewBox="0 0 24 24" id="splat"><path fill="#56c763" d="M4 6Q8 8 7 3q-.2-3 2 0 2 6 6 1Q20-1 18 5q-3 4 2 4 6 1-1 4-3 2 1 5 2 3-4 0-4-2-4 3-1 5-3-1-1-5-5-1-5 2-1-3 3-3-1-5-4-2 2-2z"/></symbol>
+<symbol viewBox="0 0 24 24" id="star"><path d="m12 2.6 2.93 6.03 6.62.92-4.8 4.66 1.16 6.59L12 17.68 6.09 20.8l1.16-6.59-4.8-4.66 6.62-.92Z"/></symbol>
+<symbol viewBox="0 0 24 24" id="plus"><path d="M12 4v16M4 12h16"/></symbol>
+<symbol viewBox="0 0 14 20" id="grip"><path stroke-width="3.1" d="M4 4h0m6 0h0M4 10h0m6 0h0M4 16h0m6 0h0"/></symbol>
+<symbol viewBox="0 0 24 24" id="listIcon"><path d="M8 5h13M8 12h13M8 19h13M3 5h.2M3 12h.2M3 19h.2"/></symbol>
+<symbol viewBox="0 0 24 24" id="eye"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol viewBox="0 0 24 24" id="checked"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+</svg>
+<header id="bar">
+  <div class="wrap controls">
+    <h1 class="sr">Films</h1>
+    <div class="menuPair" id="catalogMenu">
+      <button class="year" id="all" aria-pressed="true" aria-label="Browse all films"><span id="yearText">All Years</span><span id="active"></span></button>
+      <button class="disclosure" id="filters" aria-expanded="false" aria-controls="panel" aria-label="Years, categories and filters"><svg class="arrow" aria-hidden="true"><use href="#down"/></svg></button>
+    </div>
+    <nav id="views" aria-label="Movie lists">
+      <button id="myLists" data-view="lists" aria-pressed="false"><svg aria-hidden="true"><use href="#listIcon"/></svg>My Lists</button>
+      <button id="watch" data-view="watch" aria-pressed="false"><svg aria-hidden="true"><use href="#mark"/></svg>Watchlist<span id="count"></span></button>
+      <button id="watched" data-view="watched" aria-pressed="false"><svg aria-hidden="true"><use href="#eye"/></svg>Watched<span id="seenCount"></span></button>
+      <div class="menuPair" id="listMenu">
+        <button id="listToggle" aria-expanded="false" aria-controls="listPanel"><svg class="activeStar" aria-hidden="true"><use href="#star"/></svg><span id="targetList">Choose list</span><svg class="arrow" aria-hidden="true"><use href="#down"/></svg></button>
+      </div>
+    </nav>
+    <section id="listPanel" aria-label="Choose active list" hidden>
+      <div class="listTop"><h2 id="activeHeading">Active list</h2><button id="lists" data-view="lists">View all <span aria-hidden="true">→</span></button></div>
+      <div class="listOption current" id="activeRow" hidden>
+        <button class="selectTarget" aria-pressed="true"><span><span id="targetName"></span><small id="activeSize"></small></span><svg aria-hidden="true"><use href="#checked"/></svg></button>
+        <button class="goList">Go to list<svg aria-hidden="true"><use href="#down"/></svg></button>
+      </div>
+      <h3 id="otherHeading" hidden>Switch active list</h3>
+      <input id="findList" type="search" aria-label="Search my lists" autocomplete="off" placeholder="Find a list" hidden>
+      <div id="listOptions"></div>
+      <p id="noLists" hidden>No matching lists</p>
+      <div class="listFoot"><button id="newTarget"><svg aria-hidden="true"><use href="#plus"/></svg>New list</button><button id="transferLists">Import / Export</button></div>
+    </section>
+    <div class="tools">
+      <label class="search"><svg aria-hidden="true"><use href="#find"/></svg><input id="search" type="search" placeholder="Search films" autocomplete="off" aria-label="Search by title or director"><kbd>/</kbd></label>
+    </div>
+    <button id="settings" title="Settings" aria-label="Settings" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#gear"/></svg></button>
+    <div id="panel" data-section="years" hidden role="region" aria-label="Years, categories and filters">
+      <div class="menuSections" role="group" aria-label="Browse options">
+        <button data-section="years" aria-pressed="true">Year</button>
+        <button data-section="categories" aria-pressed="false">Categories</button>
+        <button data-section="refine" aria-pressed="false">Filters<span id="filterTotal"></span></button>
+      </div>
+      <div class="menuBody">
+        <section class="years">
+          <h2>Year</h2>
+          <input id="year" type="hidden">
+          <input id="acrossAll" type="checkbox" hidden>
+          <button data-year="" id="allYears">All Years</button>
+          <div id="yearGrid" role="group" aria-label="Years"></div><p hidden id="noYear">No years yet</p>
+        </section>
+        <section class="categories" id="categories">
+          <h2>Categories</h2>
+          <select id="order" hidden aria-label="Sort films">
+          <option value="top">Top rated</option><option value="best">Top 250</option><option value="pop">Most popular</option><option value="gross">Box office</option><option value="date">Oldest first</option><option value="latest">Newest first</option><option value="i">IMDb</option><option value="r">Rotten Tomatoes</option><option value="m">Metacritic</option><option value="alpha">Title A–Z</option>
+          </select>
+          <div id="orders" role="group" aria-label="Choose a sort order"></div>
+        </section>
+        <section class="refine">
+          <h2>Filters</h2>
+          <div class="fields">
+      <label>Genre<select id="genre"><option value="">All genres</option></select></label>
+      <label>Month<select id="months"></select></label>
+      <label>Box office<select id="gross"><option value="">Any gross</option><option value="1">Reported</option><option value="10000000">$10M+</option><option value="100000000">$100M+</option><option value="500000000">$500M+</option><option value="1000000000">$1B+</option></select></label>
+      <label>Popularity<select id="popular"><option value="">Any rank</option><option value="100">Top 100</option><option value="500">Top 500</option><option value="1000">Top 1,000</option></select></label>
+      <label>Scores<select id="rated"><option value="">Any score</option><option value="all">All 3 scores</option><option value="i">IMDb 7.0+</option><option value="r">RT 80%+</option><option value="m">MC 75+</option></select></label>
+      <label>Status<select id="period"><option value="">All releases</option><option value="out">Released</option><option value="soon">Upcoming</option></select></label>
+      <label>US release<select id="kind" title="Original US theatrical openings only. Historical coverage is partial."><option value="">All formats</option><option value="calendar">In theaters</option></select></label>
+      <label class="check"><input type="checkbox" id="unseen"> Hide watched films</label>
+      <label class="check"><input type="checkbox" id="unlisted"> Hide films on active list</label>
+          </div>
+        </section>
+      </div>
+      <div class="menuFoot">
+        <button class="reset" id="clear">Reset filters</button>
+        <button class="primary" id="apply">Show films</button>
+      </div>
+    </div>
+  </div>
+</header>
+<main class="wrap" id="main"><div id="loading" role="status">Loading films…</div><noscript>Enable JavaScript to browse and rank films.</noscript></main>
+<div id="more"></div>
+<footer class="wrap"><button id="sources">Sources &amp; coverage</button><button id="back">Back to top ↑</button></footer>
+<dialog id="detail" aria-labelledby="dt"><button id="close" aria-label="Close dialog"><svg><use href="#cross"/></svg></button><div id="inside"></div></dialog>
+<div id="toast" hidden><span></span><button></button></div>
+<div id="status" class="sr" role="status" aria-atomic="true"></div>
+<script>
+window.addEventListener('DOMContentLoaded',()=>{
+  window.catalogReady.then(()=>window.readyTime=Math.round(performance.now()));
+});
+</script></body></html>

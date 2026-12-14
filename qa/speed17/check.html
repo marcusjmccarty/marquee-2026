@@ -1,0 +1,47 @@
+<!doctype html><meta charset=utf-8><title>Poster grid comparison</title>
+<style>body{margin:0;background:#141415;color:white;font:14px system-ui}main{padding:12px 20px}iframe{width:1210px;height:790px;border:0}button{background:#ffda20;border:0;font:600 14px system-ui;padding:8px 18px;margin:4px;border-radius:6px}pre{white-space:pre-wrap}</style>
+<main><button data-version=old>Measure previous</button><button data-version=new>Measure revision</button><pre id="report">Ready</pre></main><div id="frame"></div>
+<script>
+const out=document.querySelector('#report'),runs=[];
+async function bench(mode){
+ out.textContent='Running '+mode;
+ const f=document.createElement('iframe');
+ f.src=mode+'.html';
+ const loaded=new Promise(resolve=>f.onload=resolve);document.querySelector('#frame').replaceChildren(f);await loaded;
+ const w=f.contentWindow,d=w.document,now=()=>w.performance.now(),raf=()=>new Promise(resolve=>w.requestAnimationFrame(resolve));
+ await w.catalogReady;await w.document.fonts.ready;await raf();
+ const timing=w.performance.getEntriesByType('resource');
+ const data={version:mode,grid:Math.round(w.performance.getEntriesByName('first-contentful-paint')[0]?.startTime),firstImageRequest:Math.round(timing.find(r=>r.name.includes('image.tmdb.org'))?.startTime),catalog:w.readyTime};
+ w.loadMore(1200);await raf();await raf();
+ const step=parseFloat(d.querySelector('.film').getBoundingClientRect().height)+parseFloat(w.getComputedStyle(d.querySelector('.grid')).rowGap);
+ const first=d.querySelector('.grid').getBoundingClientRect().top;
+ const revisions=new Set(),frames=[],work=[];
+ let measured=0,reads=0;
+ const rect=w.Element.prototype.getBoundingClientRect;
+ w.Element.prototype.getBoundingClientRect=function(...args){reads++;return rect.apply(this,args)};
+ const frameFn=w.renderWindow;
+ w.renderWindow=function(...args){
+   const t=now(),before=reads;
+   frameFn(...args);
+   work.push(now()-t);measured+=reads-before;
+ };
+ const seen=new Map();let previous;
+ for(let n=0;n<=92;n++){
+   const row=n<=46?n/2:(92-n)/2;
+   w.scrollTo(0,first+row*step);
+   await raf();const t=await raf();
+   if(previous)frames.push((t-previous)/2);previous=t;
+   for(const film of d.querySelectorAll('.film')){
+     const id=film.dataset.id;
+     if(seen.has(id)&&seen.get(id)!==film)revisions.add(id);
+     seen.set(id,film);
+   }
+ }
+ const p=(a,r)=>+a.slice().sort((a,b)=>a-b)[Math.floor((a.length-1)*r)]?.toFixed(2);
+ data.frames=work.length;data.layoutReads=measured;data.jsMs=+work.reduce((s,x)=>s+x,0).toFixed(2);
+ data.scrollP95=p(work,.95);data.frameP95=p(frames,.95);data.recreated=revisions.size;
+ data.visible=d.querySelector('.film .title')?.textContent;
+ runs.push(data);out.textContent=JSON.stringify(runs,null,1);
+}
+for(const b of document.querySelectorAll('button'))b.onclick=()=>bench(b.dataset.version).catch(e=>out.textContent=e.stack);
+</script>
