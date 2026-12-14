@@ -1,113 +1,148 @@
 'use strict';
-// The catalog can span thousands of rows. Keep its scroll height and render
-// only the nearby rows. Ranked lists retain their variable-height reviews.
+// Only keep nearby rows mounted. Ranked reviews keep a natural variable height.
 const gridWindows=new WeakMap();
-let gridFrame;
+let gridFrame=0,liveGrid=null;
 const canWindow=()=>typeof ResizeObserver==='function'&&typeof requestAnimationFrame==='function';
-function gridWindow(){return gridWindows.get($('main').querySelector('.grid'))}
-function rememberGridViewport(state){
-  if(state.viewport&&state.viewportY===window.scrollY)return;
-  state.viewport=snapshot();
-  state.viewportY=window.scrollY;
+function gridWindow(){
+  if(liveGrid&&!liveGrid.grid.isConnected)liveGrid=null;
+  return liveGrid;
+}
+// Row geometry is constant until a resize. Avoid measuring every card and
+// reading the filter controls on every scroll event.
+function gridAnchor(state,y){
+  const {columns,origin,bar,step,gap}=state;
+  const row=Math.max(0,Math.floor((y+bar-origin+gap)/step));
+  const index=row*columns;
+  if(index>=shown)return {y};
+  return {y,anchor:results[index].key,offset:origin+row*step-y-bar};
+}
+function placeCard(state,node,index){
+  node.style.top=Math.floor(index/state.columns)*state.step+'px';
+  node.style.setProperty('--col',index%state.columns);
+}
+function syncCardActions(node,film){
+  const actions=node.lastElementChild.children;
+  syncButton(actions[0],film,'save');
+  syncButton(actions[1],film,'seen');
+  syncButton(actions[2],film,'star');
 }
 function renderWindow(state,focusIndex=null){
   if(!state?.grid.isConnected)return;
-  const {grid,columns,step}=state;
-  const top=grid.getBoundingClientRect().top+window.scrollY;
-  const row=focusIndex==null?Math.floor(Math.max(0,window.scrollY-top)/step):Math.floor(focusIndex/columns);
-  const visible=Math.ceil(window.innerHeight/step),start=Math.max(0,(row-5)*columns);
+  const {grid,columns,step,nodes,cache,origin}=state;
+  const y=window.scrollY;
+  if(state.viewport?.y!==y)state.viewport=gridAnchor(state,y);
+  const row=Math.max(0,Math.min(Math.ceil(shown/columns)-1,
+    Math.floor(focusIndex==null?(y-origin)/step:focusIndex/columns)));
+  const visible=Math.ceil(window.innerHeight/step);
+  const first=Math.max(0,(row-5)*columns);
   const end=Math.min(shown,(row+visible+7)*columns);
-  const first=Math.min(start,Math.max(0,shown-columns));
-  if(state.start===first&&state.end===end&&state.shown===shown){rememberGridViewport(state);return}
-  state.start=first;state.end=end;state.shown=shown;
+  if(state.start===first&&state.end===end)return;
+  state.start=first;state.end=end;
   const focused=document.activeElement;
-  const pinned=grid.contains(focused)?focused.closest('.film'):null;
-  const indices=[];
-  for(let i=first;i<end;i++)indices.push(i);
-  if(pinned){
-    const index=state.positions.get(+pinned.dataset.id);
-    if(index!=null&&(index<first||index>=end))indices.push(index);
+  // One extra focused card can stay mounted during a keyboard traversal.
+  for(const [i,node] of nodes){
+    if((i>=first&&i<end)||node.contains(focused))continue;
+    node.remove();
+    nodes.delete(i);
+    cache.set(i,node);
   }
-  indices.sort((a,b)=>a-b);
-  const wanted=new Set(indices.map(i=>results[i].n));
-  for(const [id,node] of state.nodes){
-    if(!wanted.has(id)){node.remove();state.nodes.delete(id)}
+  const incoming=[],markup=[];
+  for(let i=first;i<end;i++){
+    if(nodes.has(i))continue;
+    incoming.push(i);
+    if(!cache.has(i))markup.push(card(results[i],false,i+1));
   }
-  const missing=indices.filter(i=>!state.nodes.has(results[i].n));
-  if(missing.length){
-    grid.insertAdjacentHTML('beforeend',missing.map(i=>card(results[i],false,i+1)).join(''));
-    for(const node of grid.children)if(!state.nodes.has(+node.dataset.id))state.nodes.set(+node.dataset.id,node);
+  // Create only entering cards. Retain the same image elements on reversal.
+  if(markup.length)state.template.innerHTML=markup.join('');
+  const fragment=state.template.content;
+  let next=null;
+  for(let k=incoming.length-1;k>=0;k--){
+    const i=incoming[k];
+    let node=cache.get(i);
+    if(node){
+      cache.delete(i);
+      syncCardActions(node,results[i]);
+    }else node=fragment.lastElementChild;
+    placeCard(state,node,i);
+    // Preserve both reading order and the current keyboard focus.
+    if(!next||next.index!==i+1){
+      let sibling=grid.lastElementChild;
+      while(sibling&&state.indexOf.get(sibling)>i)sibling=sibling.previousElementSibling;
+      next={node:sibling?sibling.nextElementSibling:grid.firstElementChild};
+    }
+    grid.insertBefore(node,next.node);
+    nodes.set(i,node);
+    state.indexOf.set(node,i);
+    next={index:i,node};
   }
-  let cursor=grid.firstElementChild;
-  for(const i of indices){
-    const node=state.nodes.get(results[i].n);
-    node.style.gridRow=String(Math.floor(i/columns)+1);
-    node.style.gridColumn=String(i%columns+1);
-    if(node!==cursor)grid.insertBefore(node,cursor);
-    cursor=node.nextElementSibling;
-  }
-  if(pinned&&focused!==document.activeElement)focused.focus({preventScroll:true});
-  rememberGridViewport(state);
+  while(cache.size>columns*8)cache.delete(cache.keys().next().value);
 }
 function sizeWindow(state){
-  const {grid}=state,style=getComputedStyle(grid);
+  const {grid,nodes}=state,style=getComputedStyle(grid);
   const columns=parseInt(style.getPropertyValue('--columns'))||style.gridTemplateColumns.split(' ').length;
-  for(const node of grid.children){
-    const index=state.positions.get(+node.dataset.id);
-    node.style.gridRow=String(Math.floor(index/columns)+1);
-    node.style.gridColumn=String(index%columns+1);
-  }
   const gap=parseFloat(style.rowGap)||0;
-  // A normal row determines the exact card height for the current font,
-  // viewport and category. Ranked reviews never enter this fixed-height grid.
-  const cards=[...grid.children].slice(0,Math.max(columns,15));
-  const height=Math.max(...cards.map(el=>el.getBoundingClientRect().height));
+  const sample=[...nodes.values()].slice(0,Math.max(columns,15));
+  const height=Math.max(...sample.map(el=>el.getBoundingClientRect().height));
   if(!(height>0))return false;
+  state.origin=grid.getBoundingClientRect().top+window.scrollY;
+  state.bar=$('bar').getBoundingClientRect().bottom;
   state.columns=columns;state.step=height+gap;state.gap=gap;
-  grid.style.gridAutoRows=height+'px';
   grid.style.height=(Math.ceil(shown/columns)*state.step-gap)+'px';
+  grid.classList.add('windowed');
+  for(const [i,node] of nodes)placeCard(state,node,i);
   return true;
 }
-function windowGrid(grid,total,stateToRestore){
+function windowGrid(grid,total,restore){
   let state=gridWindows.get(grid);
-  shown=total;
   if(!state){
-    // Measure a small real sample. Its images and controls are reused.
+    // Existing rows provide sizing, so the normal infinite-scroll path
+    // never builds a second sample or a full catalog position map.
+    const prior=shown;
+    shown=total;
     if(!grid.children.length)grid.innerHTML=results.slice(0,firstBatch).map((f,i)=>card(f,false,i+1)).join('');
-    state={grid,nodes:new Map([...grid.children].map(el=>[+el.dataset.id,el])),
-      positions:new Map(results.map((f,i)=>[f.n,i]))};
-    if(!sizeWindow(state))return false;
+    const nodes=new Map(),indexOf=new WeakMap();
+    let i=0;
+    for(const el of grid.children){nodes.set(i,el);indexOf.set(el,i++)}
+    state={grid,nodes,indexOf,cache:new Map(),template:document.createElement('template')};
+    if(!sizeWindow(state)){
+      if(!prior)grid.replaceChildren();
+      shown=prior;
+      return false;
+    }
     gridWindows.set(grid,state);
-    grid.classList.add('windowed');
-  }else grid.style.height=(Math.ceil(shown/state.columns)*state.step-state.gap)+'px';
-  const index=stateToRestore?.anchor?results.findIndex(f=>f.key===stateToRestore.anchor):
-    stateToRestore?.y?Math.floor(stateToRestore.y/state.step)*state.columns:null;
+  }else{
+    shown=total;
+    grid.style.height=(Math.ceil(shown/state.columns)*state.step-state.gap)+'px';
+  }
+  liveGrid=state;
+  const index=restore?.anchor?results.indexOf(byKey.get(restore.anchor)):
+    restore?.y?Math.floor(restore.y/state.step)*state.columns:null;
   renderWindow(state,index>=0?index:null);
   return true;
 }
 function seekWindow(key){
   const state=gridWindow(),film=byKey.get(key);
   if(!state||!film)return;
-  const index=state.positions.get(film.n);
-  if(index!=null)renderWindow(state,index);
+  const index=results.indexOf(film);
+  if(index>=0&&index<shown)renderWindow(state,index);
 }
 function updateWindow(){
-  cancelAnimationFrame(gridFrame);
-  gridFrame=requestAnimationFrame(()=>renderWindow(gridWindow()));
+  if(!liveGrid||gridFrame)return;
+  gridFrame=requestAnimationFrame(()=>{
+    gridFrame=0;
+    renderWindow(gridWindow());
+  });
 }
-window.addEventListener('scroll',updateWindow,{passive:true});
-window.addEventListener('resize',()=>{
+function resizeGrid(){
   const state=gridWindow();
   if(!state)return;
   const saved=state.viewport||snapshot();
   state.start=-1;
   if(sizeWindow(state)){
-    seekWindow(saved.anchor);
     scrollToState(saved);
     updateWindow();
   }
-});
-if(document.fonts)document.fonts.ready.then(()=>{
-  const state=gridWindow();
-  if(state){const saved=state.viewport||snapshot();state.start=-1;sizeWindow(state);seekWindow(saved.anchor);scrollToState(saved);updateWindow()}
-});
+}
+window.addEventListener('scroll',updateWindow,{passive:true});
+window.addEventListener('resize',resizeGrid);
+if(document.fonts)document.fonts.ready.then(resizeGrid);

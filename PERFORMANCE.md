@@ -2,7 +2,27 @@
 
 The comparison uses the same browser and GitHub Pages host. The test page substitutes memory storage for both browser storage APIs, so its watched actions and sample lists do not change saved user data.
 
-## Browser measurements
+## Release 17 scrolling and startup
+
+The browser comparison used a 1,210 × 790 frame with 1,200 results. Starting at the grid, scroll down 23 rows in half-row steps, then reverse, allowing two animation frames per position. The figures below are medians of five warm runs per version with alternating test order. The initial run of each version was excluded. The two versions used the same catalog and poster hosts.
+
+| Measurement over 93 positions | Release 16 | Release 17 |
+| --- | ---: | ---: |
+| Total JavaScript time in the grid update function | 131.7 ms | 39.2 ms |
+| 95th percentile grid update | 4.2 ms | 1.6 ms |
+| Bounding rectangle reads during grid updates | 835 | 0 |
+| Previously seen cards built again | 85 | 45 |
+| 95th percentile frame interval, averaged over two frames | 17.1 ms | 17.15 ms |
+| First poster request after navigation | 37 ms | 30 ms |
+| Full catalog ready | 176 ms | 181 ms |
+
+The grid update now spends about 70% less time in JavaScript. Frame intervals were similar. The browser still needs time to paint and decode images. The measurement counts calls to getBoundingClientRect inside renderWindow. Initial sizing and resize still measure geometry.
+
+The first row of images is preloaded. The default order can show 120 films while catalog packets load, up from 15. The extra rows cost about 19 KB gzipped. Full catalog timing varied across warm runs. The 5 ms median difference was small relative to the variation. After these measurements the extra rows were made asynchronous and packet decompression was moved earlier. The grid code was unchanged. The test suite covers early and late arrivals, restored positions, and the changeover to the full results.
+
+On a 390-pixel viewport the grid kept 30 cards mounted during deep browsing. Opening My Lists and returning restored the same visible movies at the same coordinates. Switching the target, starring a movie and visiting a different list preserved the selected target.
+
+## Previous comparison through release 16
 
 These are the second run of each version, after both sets of assets had been loaded. Times include two animation frames after the action. They are observations from this test environment.
 

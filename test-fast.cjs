@@ -15,11 +15,30 @@ Object.assign(w,{Response,DecompressionStream,fetch:async url=>{
   return new Response(fs.readFileSync(url));
 }});
 const click=s=>{const el=d.querySelector(s);assert(el,s);el.click()};
-for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttribute('src').split('?')[0],'utf8'));
+// Simulate a cache hit on the extra starter rows before the app executes.
+// The UI test exercises the opposite order.
+const scripts=[...d.querySelectorAll('script[src]')];
+assert(scripts[1].hasAttribute('async'));
+for(const el of [scripts[1],scripts[0],...scripts.slice(2)])run(fs.readFileSync(el.getAttribute('src').split('?')[0],'utf8'));
+assert.equal(w.earlyFilms,undefined);
 (async()=>{
+  assert.equal(run('complete'),false);
+  const early=run('[marketCatalog,usCatalog,allCatalog].map(rows=>rows.map(f=>f.key))');
+  assert(early.every(rows=>rows.length===120));
+  run('render(false,{y:750,shown:100,anchor:results[50].key})');
+  assert.equal(run('pendingPage'),null);
+  assert.equal(run('shown'),100);
+  assert.equal(d.querySelectorAll('.film').length,100);
   const poster=d.querySelector('.film img');
+  const lastEarly=d.querySelector('.film:last-child img');
   await w.catalogReady;
-  assert.equal(run('complete'),true);assert.equal(run('worldwide'),false);
+  assert.equal(run('complete'),true);
+  // A late download must leave the full catalog and current posters alone.
+  run(fs.readFileSync('catalog/next.js','utf8'));
+  assert.equal(run('results.length'),33195);
+  assert.equal(d.querySelector('.film:last-child img'),lastEarly);
+  assert.deepEqual(early[0],run('marketCatalog.slice(0,120).map(f=>f.key)'));
+  assert.deepEqual(early[1],run('usCatalog.slice(0,120).map(f=>f.key)'));assert.equal(run('worldwide'),false);
   assert.equal(run('byKey.size'),33195);
   assert.equal(d.querySelector('.film img'),poster);
   assert(!requests.some(url=>url.includes('/other-')));
@@ -60,7 +79,8 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
   run('lastSearch=null;update()');assert.equal(run('results.map(f=>f.n).join()'),result);
   click('#clear');assert.equal(d.querySelector('#search').value,'the matrix');run("$('search').value='';update()");click('#settings');click('[data-scope=all]');
   await Promise.all([w.requestWorld(),w.requestWorld()]);
-  assert.equal(run('byKey.size'),67267);assert.equal(run('worldwide'),true);
+  assert.equal(run('byKey.size'),67267);
+  assert.deepEqual(early[2],run('allCatalog.slice(0,120).map(f=>f.key)'));assert.equal(run('worldwide'),true);
   assert.equal(requests.length,new Set(requests).size);
   assert.equal(d.querySelector('#apply').textContent,'Show 67,267 films');
   assert.equal(run('results.length'),67267);

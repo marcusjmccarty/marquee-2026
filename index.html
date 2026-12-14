@@ -9,9 +9,13 @@
 <link rel="icon" href="mark.svg?v=4">
 <link rel="preconnect" href="https://image.tmdb.org">
 <link rel="dns-prefetch" href="https://images.metahub.space">
+<!-- first posters -->
+<script>(()=>{if(location.protocol==="file:"||location.hash.startsWith("#list="))return;let r=["9cqNxx0GxF0bflZmeSMuL5tnGzr.jpg","3bhkrj58Vtu7enYsRolD1fZdja1.jpg","qJ2tW6WMUDux911r6m7haRef0WH.jpg","rCzpDGLbOoPwLjy3OAm5NUPOTrC.jpg","sF1U4EUQS8YHUYjNl3pMGNIQyr0.jpg"];try{const t="marquee26-browsing-v1",e=JSON.parse(sessionStorage.getItem(t)||localStorage.getItem(t));if(e){if(e.scope!==JSON.parse(localStorage.getItem("marquee26-scope")||'"us"')||history.state?.filmView&&history.state.filmView!==e.view)return;r=e.posters||[]}}catch{return}const o=innerWidth<=620?2:innerWidth<=760?3:innerWidth<=980?4:5;for(const t of r.slice(0,o)){if(!/^[a-zA-Z0-9]+\.jpg$/.test(t))continue;const e=document.createElement("link");e.rel="preload",e.as="image",e.fetchPriority="high",e.referrerPolicy="no-referrer",e.href="https://image.tmdb.org/t/p/"+(navigator.connection?.saveData?"w185":"w342")+"/"+t,document.head.append(e)}})();</script>
+<!-- end first posters -->
 <link rel="preload" href="assets/fonts/dmsans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=16">
-<script defer src="start.js?v=16"></script>
+<link rel="stylesheet" href="style.css?v=17">
+<script defer src="start.js?v=17" fetchpriority="high"></script>
+<script async src="catalog/next.js?v=17"></script>
 <template id="catalogFiles">
 <script src="merge.js?v=11"></script>
 <script src="films.js?v=3"></script>
@@ -40,7 +44,7 @@
 <script src="catalog/scores2.js"></script>
 </template>
 <script defer src="catalog/openings.js?v=13"></script>
-<script defer src="finish.js?v=16"></script>
+<script defer src="finish.js?v=17"></script>
 
 </head>
 <body>
@@ -67,14 +71,14 @@
       <button class="disclosure" id="filters" aria-expanded="false" aria-controls="panel" aria-label="Years, categories and filters"><svg class="arrow" aria-hidden="true"><use href="#down"/></svg></button>
     </div>
     <nav id="views" aria-label="Movie lists">
+      <button id="myLists" data-view="lists" aria-pressed="false"><svg aria-hidden="true"><use href="#listIcon"/></svg>My Lists</button>
       <button id="watch" data-view="watch" aria-pressed="false"><svg aria-hidden="true"><use href="#mark"/></svg>Watchlist<span id="count"></span></button>
       <button id="watched" data-view="watched" aria-pressed="false"><svg aria-hidden="true"><use href="#eye"/></svg>Watched<span id="seenCount"></span></button>
       <div class="menuPair" id="listMenu">
-        <button id="targetList" aria-pressed="false"><svg aria-hidden="true"><use href="#star"/></svg><span>My Lists</span></button>
-        <button class="disclosure" id="listToggle" aria-expanded="false" aria-controls="listPanel" aria-label="Choose or manage lists"><svg class="arrow" aria-hidden="true"><use href="#down"/></svg></button>
+        <button id="listToggle" aria-expanded="false" aria-controls="listPanel"><svg class="activeStar" aria-hidden="true"><use href="#star"/></svg><span id="targetList">Choose list</span><svg class="arrow" aria-hidden="true"><use href="#down"/></svg></button>
       </div>
     </nav>
-    <section id="listPanel" aria-label="My lists" hidden>
+    <section id="listPanel" aria-label="Choose active list" hidden>
       <div class="listTop"><h2 id="activeHeading">Active list</h2><button id="lists" data-view="lists">View all <span aria-hidden="true">→</span></button></div>
       <div class="listOption current" id="activeRow" hidden>
         <button class="selectTarget" aria-pressed="true"><span><span id="targetName"></span><small id="activeSize"></small></span><svg aria-hidden="true"><use href="#checked"/></svg></button>

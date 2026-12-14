@@ -21,6 +21,8 @@ function snapshot(){
   }
   if(pendingPage)return {...pendingPage,fields};
   const state={fields,shown:view==='lists'?0:shown,y:window.scrollY};
+  const windowed=gridWindow();
+  if(windowed&&state.y>0)return {...state,...gridAnchor(windowed,state.y)};
   const children=$('main').querySelector('.grid,.collections')?.children;
   if(!children?.length||state.y<=0)return state;
   // Find the first row still visible below the sticky bar, even if the
@@ -45,7 +47,10 @@ function snapshot(){
 function remember(){
   clearTimeout(saveTimer);
   pages.set(pageKey(),snapshot());
-  const data={view:route(),pages:[...pages],activeId};
+  const state=pages.get(pageKey());
+  const first=state.anchor?results.indexOf(byKey.get(state.anchor)):0;
+  const posters=view==='lists'||pendingPage||first<0?[]:results.slice(first,first+5).map(f=>/^[a-zA-Z0-9]+\.jpg$/.test(f.p)?f.p:null);
+  const data={view:route(),pages:[...pages],activeId,posters,scope};
   const json=JSON.stringify(data);
   if(json===lastSaved)return;
   lastSaved=json;
@@ -81,12 +86,11 @@ function scrollToState(state){
   window.scrollTo(0,Math.max(0,y));
   const grid=gridWindow();
   if(grid){
-    grid.viewport=snapshot();
-    if(state?.anchor&&grid.positions.has(byKey.get(state.anchor)?.n)){
+    grid.viewport=gridAnchor(grid,window.scrollY);
+    if(state?.anchor&&$('film-'+byKey.get(state.anchor)?.n)){
       grid.viewport.anchor=state.anchor;
       grid.viewport.offset=state.offset;
     }
-    grid.viewportY=window.scrollY;
   }
 }
 function restorePage(){

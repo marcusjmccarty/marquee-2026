@@ -12,8 +12,8 @@ w.HTMLElement.prototype.getBoundingClientRect=function(){
  if(this.id==='bar')return {top:0,bottom:barHeight,height:barHeight};
  if(this.classList.contains('grid'))return box(80,parseFloat(this.style.height)||300);
  if(this.classList.contains('film')){
-  const row=this.style.gridRow?+this.style.gridRow-1:Math.floor([...this.parentElement.children].indexOf(this)/columns);
-  return box(80+row*324);
+  const top=this.style.top?parseFloat(this.style.top):324*Math.floor([...this.parentElement.children].indexOf(this)/columns);
+  return box(80+top);
  }
  return box(0,0);
 };
@@ -37,6 +37,13 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
  assert.equal(d.querySelector('#film-'+id),before);
  assert.equal(before.querySelector('.seen').getAttribute('aria-pressed'),'true');
  const saved=run('snapshot()');
+ w.scrollY+=9*324;run('renderWindow(gridWindow())');
+ assert(!d.querySelector('#film-'+id));
+ run('toggleSeen('+id+',false)');
+ w.scrollY-=9*324;run('renderWindow(gridWindow())');
+ assert.equal(d.querySelector('#film-'+id),before);
+ assert.equal(before.querySelector('.seen').getAttribute('aria-pressed'),'false');
+ assert.deepEqual(Array.from(d.querySelectorAll('.film'),el=>+el.dataset.id),Array.from(run('results.slice(gridWindow().start,gridWindow().end).map(f=>f.n)')));
  run("switchView('watch');switchView('all')");
  assert.equal(run('snapshot().anchor'),saved.anchor);
  assert(Math.abs(run('snapshot().offset')-saved.offset)<1);

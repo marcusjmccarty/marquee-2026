@@ -62,11 +62,12 @@ function unpackFilm(row,compact=false){
     top:i?(i*votes+6.5*25000)/(votes+25000):0};
 }
 async function readPacket(name){
-  const response=await fetch('catalog/fast/'+name,{cache:'force-cache',priority:'low'});
-  if(!response.ok)throw Error('Unavailable packet '+name);
-  const stream=response.body.pipeThrough(new DecompressionStream('gzip'));
-  const rows=await new Response(stream).json();
-  const films=rows.version===2?rows.films.map(row=>unpackFilm(row,true)):rows.map(row=>unpackFilm(row));
+  const pending=warmPackets.get(name)||startPacket(name);
+  warmPackets.delete(name);
+  const rows=await pending;
+  const films=rows.version===2?rows.films:rows;
+  const compact=rows.version===2;
+  for(let i=0;i<films.length;i++)films[i]=unpackFilm(films[i],compact);
   if(rows.version===2)films.sort((a,b)=>byTop(a,b)||a.n-b.n);
   return films;
 }

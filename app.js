@@ -13,6 +13,8 @@ const extraArt={'Rayavalasa':'https://feeds.abplive.com/onecms/images/uploaded-i
 // These are real catalog rows, including their final ordinal IDs. The
 // first screen and its controls work while the larger files are in flight.
 const front=window.FRONT;
+const columnsAtLoad=innerWidth<=620?2:innerWidth<=760?3:innerWidth<=980?4:5;
+const posterWidth=navigator.connection?.saveData?'w185':'w342';
 const firstBatch=15;
 let complete=false,worldwide=false,calendar=[],pendingPage=null,loadingFailed=false;
 for(const film of front.films)calendar[film.n]=film;
@@ -49,7 +51,7 @@ function stamp(f){
 }
 function poster(f,modal=false,priority=false,cover=false){
   const a=[];
-  if(f.p)a.push(f.p.startsWith('https://')?f.p:'https://image.tmdb.org/t/p/'+(cover?'w154':modal?'w500':'w342')+'/'+f.p);
+  if(f.p)a.push(f.p.startsWith('https://')?f.p:'https://image.tmdb.org/t/p/'+(cover?'w154':modal?'w500':posterWidth)+'/'+f.p);
   if(f.p?.includes('m.media-amazon.com/'))a.push(f.p.replaceAll('%40','@').replace(/\._V1_.*$/,'._V1_SX400.jpg'));
   if(Object.hasOwn(extraArt,f.t))a.push(extraArt[f.t]);
   if(f.id){
@@ -60,7 +62,7 @@ function poster(f,modal=false,priority=false,cover=false){
   const bg=['#384d63','#5f3733','#3c4d42','#3c354f','#57402a','#194952'][f.n%6];
   return '<span class="art'+(f.landscape?' landscape':'')+'" style="--shade:'+bg+'">'+
     (a.length?'':'<span class="fallback" aria-hidden="true"><b>'+esc(f.t)+'</b><small>No poster available</small></span>')+
-    (a.length?'<img alt="" referrerpolicy="no-referrer" '+(priority?'fetchpriority="high" loading="eager" decoding="async"':modal&&!cover?'loading="eager"':'loading="lazy" decoding="async"')+' data-backup="'+esc(a.slice(1).join(' '))+'" src="'+esc(a[0])+'">':'')+
+    (a.length?'<img alt="" width="342" height="513" referrerpolicy="no-referrer" '+(priority?'fetchpriority="high" loading="eager" decoding="async"':modal&&!cover?'loading="eager"':'loading="lazy" decoding="async"')+' data-backup="'+esc(a.slice(1).join(' '))+'" src="'+esc(a[0])+'">':'')+
     (f.landscape?'<span class="specialTitle" aria-hidden="true">WEATHERED<small>INSIDE THE LA FIRESTORM</small></span>':'')+
     (modal?'':stamp(f))+
     (!modal&&f.soon?'<span class="flag">Upcoming</span>':'')+'</span>';
@@ -146,14 +148,14 @@ function loadMore(minimum=0,batch=60,state=null){
     }
     shown=prior;
   }
-  grid.insertAdjacentHTML('beforeend',results.slice(shown,end).map((f,i)=>card(f,shown===0&&i<5&&window.scrollY<80,shown+i+1)).join(''));
+  grid.insertAdjacentHTML('beforeend',results.slice(shown,end).map((f,i)=>card(f,shown===0&&i<columnsAtLoad&&window.scrollY<80,shown+i+1)).join(''));
   shown=end;
   $('more').hidden=shown===results.length;
 }
 if('IntersectionObserver' in window){
   const observer=new IntersectionObserver(entries=>{
-    if(entries.some(e=>e.isIntersecting))loadMore(0,20);
-  },{rootMargin:'360px 0px'});
+    if(entries.some(e=>e.isIntersecting))loadMore(0,gridWindow()?60:20);
+  },{rootMargin:'920px 0px'});
   observer.observe($('more'));
 }
 $('more').innerHTML='<button>Load more films</button>';
@@ -346,7 +348,10 @@ function render(keepPosition=false,state=null){
   const personalKeys=inList()?[...entries.keys()]:list;
   const needWorld=!worldwide&&(view==='all'?(scope==='all'||acrossAll())&&complete:
     personalKeys.some(k=>!byKey.has(k)));
-  const needsCatalog=!complete&&(kind||view==='all'&&(year||filterCount||search||sort!=='top'||state?.y));
+  // An unfiltered saved position within the starter rows can be restored now.
+  const deep=!complete&&view==='all'&&state?.y&&(!state.anchor||state.shown>discovery().length||
+    !discovery().includes(byKey.get(state.anchor)));
+  const needsCatalog=!complete&&(kind||view==='all'&&(year||filterCount||search||sort!=='top'||deep));
   if(needsCatalog||needWorld){
     if(complete&&needWorld)requestWorld();
     pendingPage=state||{shown:0,y:0};
@@ -775,6 +780,54 @@ initListMenu();
 initMenus();
 initNavigation();
 checkSharedLink();
+// The visible films are already in place. Start the full catalog in parallel
+// with the next screen and the opening dates, keeping images ahead of it.
+const warmPackets=new Map();
+function startPacket(name){
+  // Let the browser decompress each packet while the opening index loads.
+  const rows=fetch('catalog/fast/'+name,{cache:'force-cache',priority:'low'}).then(response=>{
+    if(!response.ok)throw Error('Unavailable packet '+name);
+    return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json();
+  });
+  // A later consumer handles any fetch error and activates the offline path.
+  rows.catch(()=>{});
+  return rows;
+}
+if(location.protocol!=='file:'&&!window.CATALOG&&window.DecompressionStream&&window.fetch){
+  for(const group of ['us',scope==='all'?'other':'market']){
+    for(const name of front.packets[group])warmPackets.set(name,startPacket(name));
+  }
+}
+function extendStarter(rows){
+  if(complete)return;
+  const films=front.films.slice(),productions=new Set(firstUS);
+  for(const [american,f] of rows){
+    calendar[f.n]=f;
+    byKey.set(f.key,f);
+    films.push(f);
+    if(american)productions.add(f.key);
+  }
+  films.sort((a,b)=>byTop(a,b)||a.n-b.n);
+  allCatalog=films.slice(0,120);
+  usCatalog=films.filter(f=>productions.has(f.key)).slice(0,120);
+  marketCatalog=films.filter(f=>productions.has(f.key)||f.opening).slice(0,120);
+  for(const source of [allCatalog,usCatalog,marketCatalog])preordered.add(source);
+  chartCache.clear();
+  if(view==='all'&&!pendingPage){
+    results=discovery();
+    $('more').hidden=shown>=results.length;
+  }else if(pendingPage&&(view!=='all'||pendingPage.anchor&&pendingPage.shown<=discovery().length)){
+    const state=pendingPage;
+    render(false,state);
+    if(!pendingPage)scrollToState(state);
+  }
+}
+// The optional extra rows load independently. They can arrive before this
+// script, after initialization or even after the full catalog is ready.
+if(window.earlyFilms){
+  extendStarter(window.earlyFilms);
+  delete window.earlyFilms;
+}
 // The starter rows keep the same numeric IDs across the domestic and
 // worldwide snapshots. Index by that ID even when a country is absent.
 function attachCatalog(films,american,full,sorted=false){
@@ -791,6 +844,7 @@ function attachCatalog(films,american,full,sorted=false){
   for(const [date,ids] of Object.entries(window.US_OPENINGS||{})){
     for(const n of ids)if(slots[n])slots[n].opening=date;
   }
+  warmPackets.clear();
   calendar=slots;
   allCatalog=films;
   byKey=index;
@@ -817,16 +871,18 @@ function attachCatalog(films,american,full,sorted=false){
       // Keep the initial poster nodes intact, even on a slow connection.
       results=charts().sorted('top');
       $('more').hidden=shown===results.length;
-      if(shown<results.length&&$('more').getBoundingClientRect().top>0&&
-          $('more').getBoundingClientRect().top<window.innerHeight+80)loadMore();
+      if(shown<results.length){
+        const moreTop=$('more').getBoundingClientRect().top;
+        if(moreTop>0&&moreTop<window.innerHeight+80)loadMore(0,20);
+      }
     }
-  }else if(view==='lists')render(true);
+  }else if(view==='lists'||(!wasReady&&view!=='all'&&!full&&results.some(f=>!index.has(f.key))))render(true);
   if('requestIdleCallback' in window){
     let index=0;
     function prepareSearch(deadline){
       if(films!==allCatalog)return;
-      const end=Math.min(films.length,index+2000);
-      while(index<end&&deadline.timeRemaining()>2)searchable(films[index++]);
+      const end=Math.min(films.length,index+750);
+      while(index<end&&deadline.timeRemaining()>4)searchable(films[index++]);
       if(index<films.length)requestIdleCallback(prepareSearch);
     }
     requestIdleCallback(prepareSearch);

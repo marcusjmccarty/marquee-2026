@@ -1,13 +1,13 @@
 'use strict';
-// Labels navigate. The adjacent arrows work on touch and keyboard and can
-// hold a menu open while the pointer moves away. A hover never changes views.
+// My Lists navigates directly. The star and list name form one switcher.
+// Hover opens a menu without changing the current view or star destination.
 function initMenus(){
   let enterTimer,leaveTimer,hovered=null;
   const pairs=[
     {pair:$('catalogMenu'),label:$('all'),toggle:$('filters'),body:$('panel'),
       open:()=>{closeListMenu();panel(true)},close:()=>panel(false),
       first:()=>$('year').value&&$('yearGrid').querySelector('[aria-pressed=true]')||$('allYears')},
-    {pair:$('listMenu'),label:$('targetList'),toggle:$('listToggle'),body:$('listPanel'),
+    {pair:$('listMenu'),toggle:$('listToggle'),body:$('listPanel'),
       open:chooseTarget,close:()=>closeListMenu(),
       first:()=>$('findList').hidden?activeList()?$('activeRow').querySelector('.selectTarget'):$('newTarget'):$('findList')}
   ];
@@ -55,10 +55,10 @@ function initMenus(){
     body.addEventListener('pointerdown',e=>{
       if(e.target.closest('select,input[type=search]')){cancel();hovered=null}
     });
-    label.onclick=()=>{
-      if(label===$('all')&&view==='all')return toggle(item);
+    if(label)label.onclick=()=>{
+      if(view==='all')return toggle(item);
       dismiss();
-      switchView(label===$('all')?'all':'lists');
+      switchView('all');
     };
   }
   document.addEventListener('focusin',e=>{
@@ -99,8 +99,7 @@ function syncYears(){
 function filterState(year,sort,filterCount){
   $('all').setAttribute('aria-pressed',view==='all');
   $('all').setAttribute('aria-label',view==='all'?(year||'All Years'):'Return to all films');
-  $('targetList').setAttribute('aria-pressed',inList()||view==='lists');
-  for(const b of $('views').querySelectorAll('button[data-view]'))b.setAttribute('aria-pressed',b.dataset.view===view);
+  for(const b of $('views').querySelectorAll('button[data-view]'))b.setAttribute('aria-pressed',b.dataset.view===view||inList()&&b.id==='myLists');
   const overview=view==='lists';
   $('filters').setAttribute('aria-label',overview?'Browse films':'Filter '+(view==='watch'?'Watchlist':view==='watched'?'Watched':inList()?currentList().name:'films'));
   const count=filterCount+(sort!=='rank'&&sort!=='top'?1:0);

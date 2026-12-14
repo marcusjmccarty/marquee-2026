@@ -14,8 +14,10 @@ function activateList(id,persist=true){
   if(persist)put('activeList',activeId);
   const list=activeList(),row=$('activeRow');
   $('targetName').textContent=list?.name||'';
-  $('targetList').title=list?'Active list · '+list.name:'My Lists';
-  $('targetList').setAttribute('aria-label','My Lists');
+  $('targetList').textContent=list?.name||'Choose list';
+  const toggle=$('listToggle');
+  toggle.title=list?'Stars add to '+list.name+' · Change active list':'Choose or create a list for stars';
+  toggle.setAttribute('aria-label',list?'Change active list, '+list.name:'Choose active list');
   $('activeHeading').textContent=list?'Active list':'My Lists';
   $('otherHeading').hidden=collections.length<2;
   row.hidden=!list;
@@ -51,7 +53,7 @@ function closeListMenu(focus=false){
   if(focus)$('listToggle').focus({preventScroll:true});
 }
 function positionListMenu(){
-  const menu=$('listPanel'),trigger=$('targetList');
+  const menu=$('listPanel'),trigger=$('listToggle');
   if(menu.hidden)return;
   const wrap=menu.parentElement;
   const x=trigger.getBoundingClientRect().left-wrap.getBoundingClientRect().left;
