@@ -56,6 +56,7 @@ function scheduleSave(){
 }
 function loadFilters(state){
   clear();
+  if(view==='lists')state={fields:{...pages.get('all:'+scope)?.fields,search:state?.fields?.search||''}};
   $('order').value='top';
   for(const id of fieldIds){
     const el=$(id),value=state?.fields?.[id];
@@ -64,6 +65,7 @@ function loadFilters(state){
     else if(typeof value==='string'&&(el.type==='search'||[...el.options].some(o=>o.value===value)))el.value=value;
   }
   if(!activeList())$('unlisted').checked=false;
+  if($('year').value&&$('year').value!=='2026')$('kind').value=$('period').value='';
 }
 function scrollToState(state){
   let y=state?.y||0;

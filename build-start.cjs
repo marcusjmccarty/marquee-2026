@@ -2,7 +2,7 @@
 // Keep source files independent for editing but deliver one starter script.
 // This is also the script executed in the UI and navigation tests.
 const fs=require('node:fs');
-const sources=['catalog/front.js','lists.js','navigation.js','app.js'];
+const sources=['catalog/front.js','lists.js','navigation.js','menus.js','app.js'];
 const output='// Generated with node build-start.cjs. Edit the individual source files.\n'+
   sources.map(file=>fs.readFileSync(file,'utf8').trimEnd()).join('\n;\n')+'\n';
 function verify(){

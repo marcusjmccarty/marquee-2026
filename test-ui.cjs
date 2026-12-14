@@ -10,8 +10,8 @@ for(const script of d.querySelectorAll('script[src]')){
   if(script.getAttribute('src').startsWith('finish.js')){
     assert.equal(titles().length,15);
     assert.equal(q('#targetName').textContent,'My List');
-    assert.equal(q('#views').querySelectorAll('button').length,4);
-    act('#targetList');assert(q('#listOptions p'));assert(!q('#listPanel').hidden);
+    assert.equal(q('#views').querySelectorAll('button:not(.disclosure)').length,3);
+    act('#listToggle');assert(q('#listOptions p'));assert(!q('#listPanel').hidden);
     d.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape'}));assert(q('#listPanel').hidden);
     const img=q('.film img');
     act('.save');assert(JSON.parse(w.localStorage.getItem('marquee26-watch')).includes('The Odyssey'));
@@ -44,9 +44,9 @@ act('#settings');assert.equal(pressed('[data-scope=us]'),'true');act('[data-scop
 assert.equal(titles()[0],'Ne Zha 2');act('.save');act('.seen');
 act('#settings');act('[data-scope=us]');assert(!titles().includes('Ne Zha 2'));act('#watched');assert(titles().includes('Ne Zha 2'));
 act('#watch');assert(titles().includes('Ne Zha 2'));act('#all');act('#settings');act('[data-scope=all]');
-act('#all');set('#year','2026');set('#order','gross');console.log('2026',titles().slice(0,5));assert.equal(titles()[0],'Spider-Man: Brand New Day');
+set('#year','2026');set('#order','gross');console.log('2026',titles().slice(0,5));assert.equal(titles()[0],'Spider-Man: Brand New Day');
 set('#year','2025');assert.equal(titles()[0],'Ne Zha 2');set('#year','1999');assert(titles().includes('The Matrix'));
-set('#order','best');assert.equal(q('#apply').textContent,'Show 250 films');assert.equal(q('#year').value,'');
+set('#order','best');assert.equal(q('#apply').textContent,'Show 250 films');assert.equal(q('#year').value,'1999');assert(qq('.stamp').every(t=>t.dateTime.startsWith('1999')));
 set('#order','pop');console.log('Popular',titles().slice(0,5));set('#popular','100');assert.equal(q('#apply').textContent,'Show 100 films');
 act('#clear');set('#order','gross');set('#gross','1000000000');console.log('Billion',q('#apply').textContent,titles().slice(0,5));act('#clear');set('#kind','calendar');assert.equal(q('#apply').textContent,'Show 1,429 films');set('#months','1');set('#order','date');console.log('Jan',titles().slice(0,4));act('#clear');act('.open');assert.ok(q('#detail').open);act('#inside [data-seen]');act('#inside [data-save]');act('#close');assert(!q('#detail').open);
 set('#year','1888');assert(titles().includes('Roundhay Garden Scene'));act('#clear');
@@ -56,9 +56,9 @@ act('.star');act('.film:nth-child(2) .star');act('#toast button');
 assert.equal(q('#year').value,'1994');assert.equal(titles().length,1);set('#year','');
 assert.deepEqual(titles(),['The Dark Knight','The Shawshank Redemption','The Godfather','Spider-Man: Brand New Day','The Odyssey']);
 act('[data-edit-list]');act('#deleteList');act('#confirmDelete');assert(!q('.collection'));
-act('#targetList');act('#lists');act('[data-new-list]');q('#listName').value='Best of 2026';act('#listForm .primary');
+act('#listToggle');act('#lists');act('[data-new-list]');q('#listName').value='Best of 2026';act('#listForm .primary');
 assert.equal(pressed('#all'),'true');assert(!q('#detail').open);assert.equal(q('#targetName').textContent,'Best of 2026');
-assert.deepEqual(qq('#views>button').map(b=>b.id),['all','watch','watched','targetList']);
+assert.deepEqual(qq('#views button:not(.disclosure)').map(b=>b.id),['watch','watched','targetList']);
 assert.deepEqual(qq('.film:first-child .actions>button').map(b=>b.className),['save','seen','star']);
 function starNamed(name){if(!titles().includes(name))act('#more button');const i=titles().indexOf(name);assert(i>=0,name);act('.film:nth-child('+(i+1)+') .star')}
 starNamed('The Odyssey');act('#toast button');act('[data-add-movies]');assert.equal(pressed('#all'),'true');assert(!q('#detail').open);
@@ -77,16 +77,16 @@ act('.film:nth-child(2) .open');act('[data-to-list]');set('#chooseList','');q('#
 act('[data-edit-list]');q('#listName').value='Epics';act('#listForm .primary');assert.equal(q('.listHead h2').textContent,'Epics');
 act('#all');assert.equal(q('#targetName').textContent,'Epics');assert.equal(pressed('.star'),'false');act('.open');act('#inside [data-star]');assert.equal(pressed('.star'),'true');
 const keepPoster=q('.film img');
-act('#targetList');assert(!q('#listPanel').hidden);act('.listOption:nth-child(2) [data-target]');assert(q('#listPanel').hidden);assert.equal(q('.film img'),keepPoster);assert.equal(q('#targetName').textContent,'Best of 2026');assert.equal(pressed('.star'),'false');
+act('#listToggle');assert(!q('#listPanel').hidden);act('.listOption:nth-child(2) [data-target]');assert(q('#listPanel').hidden);assert.equal(q('.film img'),keepPoster);assert.equal(q('#targetName').textContent,'Best of 2026');assert.equal(pressed('.star'),'false');
 act('.star');assert.equal(pressed('.star'),'true');act('.star');assert.equal(pressed('.star'),'false');
-act('#targetList');act('[data-target]');assert.equal(pressed('.star'),'true');act('.star');
-act('#targetList');act('#lists');assert.equal(qq('[data-list]').length,2);act('.collection:nth-child(2)');assert(q('.film:nth-child(2) .review').textContent.includes('Loved this!'));
+act('#listToggle');act('[data-target]');assert.equal(pressed('.star'),'true');act('.star');
+act('#listToggle');act('#lists');assert.equal(qq('[data-list]').length,2);act('.collection:nth-child(2)');assert(q('.film:nth-child(2) .review').textContent.includes('Loved this!'));
 act('.film:nth-child(2) .star');act('#keepFilm');assert.equal(titles().length,2);
 act('.film:nth-child(2) .star');act('#confirmRemove');assert.equal(titles().length,1);act('#toast button');
 assert(q('.film:nth-child(2) .review').textContent.includes('Loved this!'));
 act('.film:nth-child(2) .review');act('#removeEntry');assert.equal(titles().length,1);act('#toast button');assert.equal(titles().length,2);
 const savedLists=JSON.parse(w.localStorage.getItem('marquee26-lists'));assert.equal(savedLists.length,2);assert.equal(savedLists[0].items[0].rating,8);assert.equal(savedLists[1].items[1].rating,9.5);
-act('#targetList');act('#lists');act('.collection:nth-child(2)');act('[data-edit-list]');act('#deleteList');act('#confirmDelete');assert.equal(qq('.collection').length,1);act('.collection');assert(q('.review').textContent.includes('Another list'));act('#all');act('#filters');act('#clear');act('#apply');
+act('#listToggle');act('#lists');act('.collection:nth-child(2)');act('[data-edit-list]');act('#deleteList');act('#confirmDelete');assert.equal(qq('.collection').length,1);act('.collection');assert(q('.review').textContent.includes('Another list'));act('#all');act('#filters');act('#clear');act('#apply');
 console.log('Active stars, separate reviews, settings, list ordering and deletion OK');
 q('#search').value='The Matrix';q('#search').dispatchEvent(new w.Event('input',{bubbles:true}));
 setTimeout(()=>{console.log('Search',titles().slice(0,5));assert.equal(titles()[0],'The Matrix');assert.deepEqual(errors,[]);w.close();console.log('UI checks OK')},100);

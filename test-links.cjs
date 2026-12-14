@@ -33,13 +33,13 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
   const lists=[list,...Array.from({length:6},(_,i)=>({id:'b'+i,name:'Next '+i,items:[]}))];
   w.localStorage.setItem('marquee26-lists',JSON.stringify(lists));
   w.readCollections();
-  click('#targetList');assert(!q('#findList').hidden);
+  click('#listToggle');assert(!q('#findList').hidden);
   q('#findList').value='Next 4';q('#findList').oninput();
   assert.equal(d.querySelectorAll('.listOption:not([hidden])').length,1);
   q('#findList').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));
-  assert.equal(d.activeElement.dataset.target,'b4');
-  d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
   assert.equal(d.activeElement.dataset.goList,'b4');
+  d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+  assert.equal(d.activeElement.dataset.target,'b4');
   click('#transferLists');
   assert(q('#loadingTransfer'));
   const script=q('script[src^="transfer.js"]');

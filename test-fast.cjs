@@ -29,7 +29,7 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
   assert.equal(d.querySelector('.title').textContent,'The Matrix');
   const result=run('results.map(f=>f.n).join()');
   run('lastSearch=null;update()');assert.equal(run('results.map(f=>f.n).join()'),result);
-  click('#clear');click('#settings');click('[data-scope=all]');
+  click('#clear');assert.equal(d.querySelector('#search').value,'the matrix');run("$('search').value='';update()");click('#settings');click('[data-scope=all]');
   await Promise.all([w.requestWorld(),w.requestWorld()]);
   assert.equal(run('byKey.size'),67267);assert.equal(run('worldwide'),true);
   assert.equal(requests.length,new Set(requests).size);

@@ -15,8 +15,7 @@ function activateList(id,persist=true){
   if(persist)put('activeList',activeId);
   const label=activeList()?.name;
   $('targetName').textContent=label||'My List';
-  $('targetList').title=label?'My lists · Stars add to '+label:'My lists · Choose or create a list';
-  $('targetList').setAttribute('aria-label',$('targetList').title);
+  $('targetList').setAttribute('aria-label',label?'Open '+label:'Open my lists');
 }
 function readCollections(){
   const lists=get('lists',[]);
@@ -38,8 +37,8 @@ function readCollections(){
 function closeListMenu(focus=false){
   if($('listPanel').hidden)return;
   $('listPanel').hidden=true;
-  $('targetList').setAttribute('aria-expanded','false');
-  if(focus)$('targetList').focus({preventScroll:true});
+  $('listToggle').setAttribute('aria-expanded','false');
+  if(focus)$('listToggle').focus({preventScroll:true});
 }
 function positionListMenu(){
   const menu=$('listPanel'),trigger=$('targetList');
@@ -49,7 +48,7 @@ function positionListMenu(){
   menu.style.left=Math.max(0,Math.min(x,wrap.clientWidth-menu.offsetWidth))+'px';
 }
 function chooseTarget(){
-  if(!$('listPanel').hidden)return closeListMenu();
+  if(!$('listPanel').hidden)return;
   panel(false);
   hideToast();
   $('findList').hidden=collections.length<6;
@@ -57,15 +56,14 @@ function chooseTarget(){
   $('noLists').hidden=true;
   $('listOptions').innerHTML=collections.length?collections.map(l=>{
     const name=esc(l.name),id=esc(l.id),current=activeId===l.id;
-    return '<div class="listOption"><button class="selectTarget" aria-pressed="'+current+'" data-target="'+id+'" aria-label="'+(current?'Active list · ':'Send stars to ')+name+'" title="'+(current?'Active list · ':'Send stars to ')+name+'">'+icon('checked')+
-      '<span>'+name+'<small>'+amount(l.items.length)+(current?' · Active':inList()?' · Switch list':' · Select for stars')+'</small></span></button>'+
-      '<button class="goList" data-go-list="'+id+'" aria-label="Open '+name+'">Open '+icon('down')+'</button></div>';
-  }).join(''):'<p>Make a list to start adding films with the star.</p>';
+    const action='<button class="selectTarget" data-target="'+id+'" aria-pressed="'+current+'" aria-label="'+(current?'Stars go to ':'Send stars to ')+name+'" '+(current?'disabled':'')+'>'+icon(current?'checked':'star')+(current?'Active':'Use for stars')+'</button>';
+    return '<div class="listOption'+(current?' current':'')+'"><button class="goList" data-go-list="'+id+'" aria-label="Open '+name+'"><span>'+name+'<small>'+amount(l.items.length)+(current&&inList()?' · Open':'')+'</small></span>'+icon('down')+'</button>'+(inList()?'':action)+'</div>';
+  }).join(''):'<p>Start a list, then use the star on a poster to add a film.</p>';
   $('listPanel').hidden=false;
-  $('targetList').setAttribute('aria-expanded','true');
+  $('listToggle').setAttribute('aria-expanded','true');
   positionListMenu();
   const options=$('listOptions');
-  const active=options.querySelector('[aria-pressed=true]');
+  const active=options.querySelector('.current .goList');
   options.scrollTop=active?Math.max(0,active.parentElement.offsetTop-options.clientHeight/3):0;
 }
 // Leave transfer code off the critical path. Load only after an explicit
@@ -75,19 +73,19 @@ function loadTransfers(){
   if(typeof transferHome==='function')return Promise.resolve();
   if(!transferLoader)transferLoader=new Promise((resolve,reject)=>{
     const el=document.createElement('script');
-    el.src='transfer.js?v=10';
+    el.src='transfer.js?v=11';
     el.onload=resolve;
     el.onerror=()=>{transferLoader=null;el.remove();reject(Error('Transfer tools unavailable.'))};
     document.head.append(el);
   });
   return transferLoader;
 }
-function openTransfers(shared=''){
-  if(typeof transferHome==='function')return transferHome(shared);
+function openTransfers(shared='',tab='import'){
+  if(typeof transferHome==='function')return transferHome(shared,tab);
   show('<div class="copy entry"><h2 id="dt">Import / Export</h2><p id="loadingTransfer">Opening…</p></div>');
   const el=$('loadingTransfer');
   loadTransfers().then(()=>{
-    if(el.isConnected&&$('detail').open)transferHome(shared);
+    if(el.isConnected&&$('detail').open)transferHome(shared,tab);
   }).catch(()=>{el.textContent='Could not load these tools. Close this window and try again.'});
 }
 function checkSharedLink(){
@@ -117,15 +115,10 @@ function initListMenu(){
     if(!rows.length)return;
     const idx=rows.indexOf(focused);
     const next=e.key==='ArrowUp'?Math.max(0,idx-1):e.key==='ArrowDown'?Math.min(rows.length-1,idx+1):idx;
-    const open=e.key==='ArrowRight'||(e.key!=='ArrowLeft'&&e.target.matches('.goList'));
+    const action=e.key==='ArrowRight'||(e.key!=='ArrowLeft'&&e.target.matches('.selectTarget'));
     e.preventDefault();
-    rows[next].querySelector(open?'.goList':'.selectTarget').focus();
-  };
-  $('targetList').onkeydown=e=>{
-    if(e.key!=='ArrowDown')return;
-    e.preventDefault();
-    if($('listPanel').hidden)chooseTarget();
-    ($('listOptions').querySelector('[aria-pressed=true]')||$('newTarget')).focus();
+    const row=rows[next];
+    (action&&row.querySelector('.selectTarget:enabled')||row.querySelector('.goList')).focus();
   };
   $('listOptions').onclick=e=>{
     const b=e.target.closest('button');
@@ -140,15 +133,14 @@ function initListMenu(){
   $('newTarget').onclick=()=>{closeListMenu(true);filmListForm(false,{})};
   $('lists').onclick=()=>closeListMenu(true);
   $('transferLists').onclick=()=>{closeListMenu(true);openTransfers()};
-  document.addEventListener('focusin',e=>{
-    if(!e.target.closest('#targetList,#listPanel'))closeListMenu();
-  });
+
 }
 function setTarget(id){
   if(inList()&&id!==selectedListId)return openList(id);
   activateList(id);
   if(inList()||view==='lists'||$('unlisted').checked)return render(true);
   $('unlisted').parentElement.hidden=!activeList();
+  $('unlisted').parentElement.title=activeList()?.name||'';
   for(const button of $('main').querySelectorAll('[data-star]'))syncButton(button,calendar[button.dataset.star],'star');
   scheduleSave();
 }
@@ -221,7 +213,7 @@ function listHome(query){
 }
 function listHeading(){
   const l=currentList();
-  return '<div class="listHead"><button class="muted" data-view="lists">← My lists</button><h2>'+esc(l.name)+'</h2><button class="tool addTo" data-add-movies>+ Add films</button><button class="reset" data-edit-list>Edit list</button></div>';
+  return '<div class="listHead"><button class="muted" data-view="lists">← My lists</button><h2>'+esc(l.name)+'</h2><button class="tool addTo" data-add-movies>+ Add films</button><button class="reset" data-export-list>Export</button><button class="reset" data-edit-list>Edit list</button></div>';
 }
 function listNote(f){
   const item=entries.get(f.key);

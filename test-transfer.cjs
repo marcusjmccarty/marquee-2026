@@ -42,7 +42,7 @@ for(const style of ['imdb','letterboxd'])assert.equal(match(w.listCsv(precise,st
 assert(w.csvField('=1+1').includes("'="));
 assert.equal(q('.film .scores').textContent.includes('82'),true);
 click('.open');assert(q('.ratings a[href*="metacritic.com"]').textContent.includes('82'));click('#close');
-click('#targetList');click('#transferLists');assert(q('#importFile'));assert(q('#backup'));assert(q('#exportCsv'));
+click('#listToggle');click('#transferLists');assert(q('#importFile'));assert(q('#backup'));assert(q('#exportCsv'));
 w.parseTransfer(imdb,'Ranks.csv');assert(!q('.transfer img'));assert.equal(w.makeBackup().lists.length,0);
 assert(!q('#alsoSeen').checked);click('#confirmImport');assert.equal(w.makeBackup().lists[0].items.length,2);
 w.parseTransfer(lb,'movie-list.csv');assert.equal(q('#listName').value,'Memories, Vol. 2');click('#confirmImport');
