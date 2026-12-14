@@ -12,6 +12,8 @@ w.HTMLElement.prototype.getBoundingClientRect=function(){
  if(this.id==='bar')return {top:0,bottom:barHeight,height:barHeight};
  if(this.classList.contains('grid'))return box(80,parseFloat(this.style.height)||300);
  if(this.classList.contains('film')){
+  // Browsers clamp scrolling on a layout read if the grid loses its height.
+  if(this.parentElement.classList.contains('windowed')&&!this.parentElement.style.height)w.scrollY=0;
   const top=this.style.top?parseFloat(this.style.top):324*Math.floor([...this.parentElement.children].indexOf(this)/columns);
   return box(80+top,this.querySelector('.reviewText')?780:300);
  }
@@ -124,5 +126,13 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
  assert(!d.querySelector('.grid.windowed'));
  d.querySelector('#all').click();
  assert(!d.querySelector('#main.stacked'));
+ // Cross the windowing threshold in place after several automatic loads.
+ run("recentGrids.clear();window.scrollTo(0,0);render()");
+ d.querySelector('[data-layout=line]').click();
+ run("loadMore(0,20);loadMore(0,20)");
+ assert(!d.querySelector('.grid.windowed'));
+ w.scrollY=11500;run('loadMore(0,20)');
+ assert(d.querySelector('#main.stacked .grid.windowed'));
+ assert.equal(w.scrollY,11500);
  console.log('Variable-height personal lists, virtual grid bounds, watched controls, exact scroll restoration, column changes and search OK');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>w.close());

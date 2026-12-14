@@ -31,8 +31,12 @@ function placeCard(state,node,index){
   node.style.top=(state.tops?state.tops[index]:Math.floor(index/state.columns)*state.step)+'px';
   if(!state.tops)node.style.setProperty('--col',index%state.columns);
 }
+function lineOffsets({tops,heights,step,grid},start){
+  for(let i=start;i<shown;i++)tops[i+1]=tops[i]+(heights.get(i)||step);
+  grid.style.height=tops[shown]+'px';
+}
 function measureLines(state,indices,anchor=null){
-  const {nodes,heights,tops,grid,step}=state;
+  const {nodes,heights,tops,step}=state;
   let start=tops.length-1;
   for(const i of indices){
     const height=nodes.get(i).getBoundingClientRect().height;
@@ -43,8 +47,7 @@ function measureLines(state,indices,anchor=null){
   }
   if(start>=shown)return;
   const before=anchor==null?0:tops[anchor];
-  for(let i=start;i<shown;i++)tops[i+1]=tops[i]+(heights.get(i)||step);
-  grid.style.height=tops[shown]+'px';
+  lineOffsets(state,start);
   for(const [i,node] of nodes)if(i>=start)placeCard(state,node,i);
   // If an earlier row changed while scrolling backwards, hold the current
   // movie still instead of jumping by the new review's height.
@@ -135,7 +138,7 @@ function sizeWindow(state){
   const {grid,nodes}=state,style=getComputedStyle(grid);
   const columns=stacked?1:parseInt(style.getPropertyValue('--columns'))||style.gridTemplateColumns.split(' ').length;
   const gap=stacked?0:parseFloat(style.rowGap)||0;
-  const sample=[...nodes.values()].slice(0,Math.max(columns,15));
+  const sample=[...nodes.values()].slice(0,stacked?nodes.size:Math.max(columns,15));
   const sizes=sample.map(el=>el.getBoundingClientRect().height);
   const height=stacked?Math.min(...sizes):Math.max(...sizes);
   if(!(height>0))return false;
@@ -143,12 +146,17 @@ function sizeWindow(state){
   state.origin=grid.getBoundingClientRect().top+window.scrollY;
   state.bar=$('bar').getBoundingClientRect().bottom;
   state.columns=columns;state.step=height+gap;state.gap=gap;
-  grid.classList.add('windowed');
+  // Reserve the scroll height before removing rows from normal flow.
+  // A layout read with an empty grid would clamp the page back to the top.
   if(stacked){
     state.tops=[0];
     state.heights=new Map();
-    measureLines(state,nodes.keys());
+    for(let i=0;i<sample.length;i++){
+      if(sizes[i]!==height)state.heights.set(state.indexOf.get(sample[i]),sizes[i]);
+    }
+    lineOffsets(state,0);
   }else grid.style.height=(Math.ceil(shown/columns)*state.step-gap)+'px';
+  grid.classList.add('windowed');
   for(const [i,node] of nodes)placeCard(state,node,i);
   return true;
 }
@@ -172,7 +180,7 @@ function windowGrid(grid,total,restore){
     gridWindows.set(grid,state);
   }else{
     shown=total;
-    if(state.tops)measureLines(state,[]);
+    if(state.tops)lineOffsets(state,state.tops.length-1);
     else grid.style.height=(Math.ceil(shown/state.columns)*state.step-state.gap)+'px';
   }
   liveGrid=state;
