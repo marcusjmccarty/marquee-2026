@@ -17,3 +17,5 @@ dialog{padding:0;background:#1b1c20;color:white;border:1px solid #ffffff25;width
 @media(max-width:710px){nav{scroll-padding-inline:16px}.sectionHead:first-child{padding-top:17px}#panel{max-height:calc(100dvh - 225px);overflow:auto}}
 @media(max-width:360px){.sort{max-width:126px}.sort span{overflow:hidden;text-overflow:ellipsis}.density button{padding:5px}.watch span{padding:2px 4px}}
 @media(max-width:330px){.brand span{font-size:.85rem;padding:3px 4px}.brand{gap:3px}.grid{gap:16px 8px}.watch{font-size:.8rem}.density{gap:0}.sort{max-width:100px}}
+
+.art:has(.flag) .fallback small{bottom:19%}.art:has(.flag) .fallback b{max-height:54%}

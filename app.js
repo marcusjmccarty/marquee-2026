@@ -8,7 +8,9 @@ const expanded={i:'IMDb',r:'Rotten Tomatoes',m:'Metacritic'};
 const format=(f,k)=>f[k]==null?'—':k==='i'?f.i.toFixed(1):k==='r'?f.r+'%':String(f.m);
 const badge=(f,k)=>k==='i'?'<b class="imdb">IMDb</b>':k==='r'?icon(f.r!=null&&f.r<60?'splat':'tomato'):'<b class="mc">m</b>';
 const cutoff='2026-12-13';
-const calendar=window.FILMS.map((f,n)=>({...f,n,mo:f.k==='Carryover'?13:+f.d.slice(5,7),soon:f.d>cutoff,find:norm(f.t+' '+(f.a||'')+' '+(f.alt||''))}));
+// Keep alternate artwork separate from the calendar snapshot.
+const extraArt={'Rayavalasa':'https://feeds.abplive.com/onecms/images/uploaded-images/2026/04/05/9388bbb7f6126176db3aec324ab786101775372845245313_original.jpg?height=675&impolicy=abp_cdn&imwidth=1200'};
+const calendar=window.FILMS.map((f,n)=>({...f,id:f.t==='King'?'tt28228084':f.id,n,mo:f.k==='Carryover'?13:+f.d.slice(5,7),soon:f.d>cutoff,find:norm(f.t+' '+(f.a||'')+' '+(f.alt||''))}));
 const get=(k,def)=>{try{return JSON.parse(localStorage.getItem('marquee26-'+k))??def}catch{return def}};
 const put=(k,v)=>{try{localStorage.setItem('marquee26-'+k,JSON.stringify(v))}catch{}};
 let saved=new Set(get('watch',[])),watch=false,month=0;
@@ -17,6 +19,8 @@ const stamp=f=>months[+f.d.slice(5,7)-1].slice(0,3)+' '+Number(f.d.slice(8))+(f.
 function poster(f,modal=false){
   const a=[];
   if(f.p)a.push(f.p.startsWith('https://')?f.p:'https://image.tmdb.org/t/p/'+(modal?'w500':'w342')+'/'+f.p);
+  if(f.p?.includes('m.media-amazon.com/'))a.push(f.p.replaceAll('%40','@').replace(/\._V1_.*$/,'._V1_SX400.jpg'));
+  if(extraArt[f.t])a.push(extraArt[f.t]);
   if(f.id){
     const host=f.live?'live':'images';
     a.push('https://'+host+'.metahub.space/poster/medium/'+f.id+'/img');
@@ -36,6 +40,8 @@ document.addEventListener('error',e=>{
  if(parts.length){img.src=parts.shift();img.dataset.backup=parts.join(' ')}
  else {
    const box=img.closest('.art');
+   const n=box.closest('[data-open]')?.dataset.open;
+   if(n!=null)calendar[n].art=false;
    const name=box.closest('article')?.querySelector('.title')?.textContent||$('dt')?.textContent;
    img.remove();
    box.querySelector('.specialTitle')?.remove();
