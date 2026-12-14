@@ -389,7 +389,10 @@ function render(keepPosition=false,state=null){
   lastSearch=simple&&search?{source,query:search,rows:results}:null;
   // Limits describe the current selection. They should never replace a
   // year, silently change the user's ranking, or sort the catalog in place.
-  if(!isOrdered()&&(list||filteredOrder))results.sort(compare(sort));
+  if(!isOrdered()&&(list||filteredOrder)){
+    const cmp=compare(sort);
+    results.sort(list?cmp:(a,b)=>cmp(a,b)||a.n-b.n);
+  }
   if(popular&&results.length>popular){
     if(sort==='pop')results=results.slice(0,popular);
     else{

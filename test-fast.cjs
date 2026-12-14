@@ -39,6 +39,12 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
   assert.equal(run('results[0].id'),'tt4357198');
   assert.equal(d.querySelector('time').dateTime,'2026-02-20');
   run("clear();update()");
+  for(const order of ['gross','pop','date','latest','i','r','m','alpha']){
+    run("clear();$('genre').value='Action';$('order').value="+JSON.stringify(order)+";update()");
+    assert.equal(run('results.map(f=>f.n).join()'),run("charts().sorted("+JSON.stringify(order)+").filter(f=>f.genre?.split(', ').includes('Action')).map(f=>f.n).join()"),order);
+  }
+  run("clear();$('order').value='top';update()");
+
   run("$('year').value='2026';$('months').value='2';$('order').value='date';update()");
   assert(run("results.some(f=>f.id==='tt4357198')&&results.every(f=>(f.opening||f.d).startsWith('2026-02'))"));
   run("$('search').value='Fight Club';update()");
