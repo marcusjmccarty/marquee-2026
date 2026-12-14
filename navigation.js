@@ -3,7 +3,7 @@
 // copy also lets two browser tabs browse at different positions.
 const fieldIds=['year','order','months','genre','kind','gross','popular','period','rated','search','unseen','unlisted','acrossAll'];
 const navKey='marquee26-browsing-v1';
-let pages=new Map(),saveTimer,restoreId=0;
+let pages=new Map(),saveTimer,restoreId=0,lastSaved='';
 function route(){
   return inList()?'list:'+selectedListId:view;
 }
@@ -47,6 +47,8 @@ function remember(){
   pages.set(pageKey(),snapshot());
   const data={view:route(),pages:[...pages],activeId};
   const json=JSON.stringify(data);
+  if(json===lastSaved)return;
+  lastSaved=json;
   try{sessionStorage.setItem(navKey,json)}catch{}
   try{localStorage.setItem(navKey,json)}catch{}
 }
@@ -71,11 +73,21 @@ function loadFilters(state){
 function scrollToState(state){
   let y=state?.y||0;
   if(state?.anchor){
+    seekWindow(state.anchor);
     const node=view==='lists'?[...document.querySelectorAll('.collection')].find(el=>cardKey(el)===state.anchor):
       $('main').querySelector('[data-id="'+byKey.get(state.anchor)?.n+'"]');
     if(node)y=window.scrollY+node.getBoundingClientRect().top-$('bar').getBoundingClientRect().bottom-state.offset;
   }
   window.scrollTo(0,Math.max(0,y));
+  const grid=gridWindow();
+  if(grid){
+    grid.viewport=snapshot();
+    if(state?.anchor&&grid.positions.has(byKey.get(state.anchor)?.n)){
+      grid.viewport.anchor=state.anchor;
+      grid.viewport.offset=state.offset;
+    }
+    grid.viewportY=window.scrollY;
+  }
 }
 function restorePage(){
   const id=++restoreId;

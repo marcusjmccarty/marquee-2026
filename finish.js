@@ -46,10 +46,17 @@ async function loadLegacy(){
 
 // Each compressed packet is independently decodable. Files are hashed at
 // build time, so browsers can reuse unchanged packets across site updates.
-function unpackFilm(row){
-  const [n,t,d,p,id,tmdb,pop,gross,votes,i,a,runtime,genre,r,m,rt,mcSlug,alt,original]=row;
+function unpackFilm(row,compact=false){
+  let [n,t,d,p,id,tmdb,pop,gross,votes,i,a,runtime,genre,r,m,rt,mcSlug,alt,original,alpha]=row;
+  if(compact){
+    const date=String(d);
+    d=date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6);
+    if(p&&!p.startsWith('https://'))p+='.jpg';
+    if(typeof id==='number')id='tt'+String(id).padStart(7,'0');
+    if(typeof runtime==='number')runtime+=' min';
+  }
   const key=original?original[0]:id||'tmdb:'+tmdb;
-  return {n,t,d,p,id,tmdb,pop,gross,votes,i,a,runtime,genre,r,m,rt,mcSlug,alt,key,
+  return {n,t,d,p,id,alpha,tmdb,pop,gross,votes,i,a,runtime,genre,r,m,rt,mcSlug,alt,key,
     k:original?.[1],us:original?.[2],art:original?original[3]:!!(p||id),live:original?.[4],
     landscape:original?.[5],b:original?.[6],year:d.slice(0,4),soon:d>'2026-12-13',
     top:i?(i*votes+6.5*25000)/(votes+25000):0};
@@ -59,15 +66,33 @@ async function readPacket(name){
   if(!response.ok)throw Error('Unavailable packet '+name);
   const stream=response.body.pipeThrough(new DecompressionStream('gzip'));
   const rows=await new Response(stream).json();
-  return rows.map(unpackFilm);
+  const films=rows.version===2?rows.films.map(row=>unpackFilm(row,true)):rows.map(row=>unpackFilm(row));
+  if(rows.version===2)films.sort((a,b)=>byTop(a,b)||a.n-b.n);
+  return films;
 }
 async function loadGroup(group){
-  const parts=await Promise.all(front.packets[group].map(readPacket));
-  return [].concat(...parts);
+  let parts=await Promise.all(front.packets[group].map(readPacket));
+  while(parts.length>1){
+    const next=[];
+    for(let i=0;i<parts.length;i+=2)next.push(parts[i+1]?mergeRanked(parts[i],parts[i+1]):parts[i]);
+    parts=next;
+  }
+  return parts[0]||[];
+}
+function mergeRanked(a,b){
+  const merged=new Array(a.length+b.length);
+  let i=0,j=0,n=0;
+  while(i<a.length&&j<b.length){
+    const first=byTop(a[i],b[j])||a[i].n-b[j].n;
+    merged[n++]=first<=0?a[i++]:b[j++];
+  }
+  while(i<a.length)merged[n++]=a[i++];
+  while(j<b.length)merged[n++]=b[j++];
+  return merged;
 }
 function combineGroups(american,other){
   // Each half is already ranked. Resolve ties in original catalog order.
-  const all=american.concat(other).sort((a,b)=>byTop(a,b)||a.n-b.n);
+  const all=mergeRanked(american,other);
   attachCatalog(all,american,true,true);
 }
 function unavailable(error){
@@ -95,7 +120,7 @@ window.catalogReady=(async()=>{
         // Only the extra US openings need to join the American snapshot.
         // The worldwide packets still contain all non-US productions.
         const [american,openings]=await Promise.all([loadGroup('us'),loadGroup('market')]);
-        const market=american.concat(openings).sort((a,b)=>byTop(a,b)||a.n-b.n);
+        const market=mergeRanked(american,openings);
         attachCatalog(market,american,false,true);
       }
       return;

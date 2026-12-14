@@ -9,6 +9,8 @@ const parts=fs.readdirSync('catalog').filter(n=>/^films\d+\.js$/.test(n)).sort()
 for(const part of parts)require('./catalog/'+part);
 require('./catalog/american.js');
 const films=require('./merge.js')(window.FILMS,window.CATALOG,window.GENRES);
+const collator=new Intl.Collator('en',{sensitivity:'base'});
+films.slice().sort((a,b)=>collator.compare(a.t,b.t)||a.n-b.n).forEach((f,i)=>f.alpha=i);
 const sorted=films.slice().sort((a,b)=>b.top-a.top||b.votes-a.votes||b.pop-a.pop);
 const us=sorted.filter(f=>window.AMERICAN_KEYS.has(f.key));
 require('./catalog/openings.js');

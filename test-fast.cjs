@@ -33,6 +33,8 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
     run("$('search').value="+JSON.stringify(query)+";update()");
     assert.equal(run('results[0]?.id'),'tt4357198',query);
   }
+  run("$('search').value='tt435719';update();$('search').value='tt4357198';update()");
+  assert.equal(run('results[0]?.id'),'tt4357198');
   run("$('kind').value='calendar';$('year').value='2026';$('months').value='2';update()");
   assert.equal(run('results[0].id'),'tt4357198');
   assert.equal(d.querySelector('time').dateTime,'2026-02-20');

@@ -83,7 +83,8 @@ function loadTransfers(){
   if(typeof transferHome==='function')return Promise.resolve();
   if(!transferLoader)transferLoader=new Promise((resolve,reject)=>{
     const el=document.createElement('script');
-    el.src='transfer.js?v=15';
+    el.src='transfer.js?v=16';
+    el.fetchPriority='low';
     el.onload=resolve;
     el.onerror=()=>{transferLoader=null;el.remove();reject(Error('Transfer tools unavailable.'))};
     document.head.append(el);
@@ -144,6 +145,7 @@ function initListMenu(){
   $('newTarget').onclick=()=>{closeListMenu(true);filmListForm(false,{})};
   $('lists').onclick=()=>closeListMenu(true);
   $('transferLists').onclick=()=>{closeListMenu(true);openTransfers()};
+  for(const event of ['pointerenter','focus'])$('transferLists').addEventListener(event,()=>{loadTransfers().catch(()=>{})});
 
 }
 function setTarget(id){
@@ -212,7 +214,7 @@ function listHome(query){
   const header='<div class="listHead"><h2>My lists</h2><button class="primary" data-new-list>'+icon('plus')+'New list</button></div>';
   const cards=matches.map(l=>{
     const film=byKey.get(l.items[0]?.key);
-    return '<button class="collection" data-list="'+esc(l.id)+'">'+(film?poster(film,true):'<span class="blankCover">'+icon('listIcon')+'</span>')+
+    return '<button class="collection" data-list="'+esc(l.id)+'">'+(film?poster(film,true,false,true):'<span class="blankCover">'+icon('listIcon')+'</span>')+
       '<span><strong>'+esc(l.name)+'</strong><small>'+amount(l.items.length)+(activeId===l.id?' <b>· Active</b>':'')+'</small></span>'+icon('down')+'</button>';
   });
   $('main').innerHTML=matches.length?header+'<div class="collections">'+cards.join('')+'</div>':

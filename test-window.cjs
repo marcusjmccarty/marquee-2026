@@ -1,0 +1,58 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),{JSDOM}=require('jsdom');
+const dom=new JSDOM(fs.readFileSync('index.html','utf8'),{url:'https://local.test/',runScripts:'outside-only',pretendToBeVisual:true});
+const w=dom.window,d=w.document,run=code=>vm.runInContext(code,dom.getInternalVMContext());
+const box=(top,height=300)=>({top:top-w.scrollY,bottom:top+height-w.scrollY,height,width:200,left:0});
+let columns=5,barHeight=60;
+w.scrollTo=(x,y)=>{w.scrollY=y};
+w.HTMLElement.prototype.scrollIntoView=()=>{};
+w.HTMLDialogElement.prototype.showModal=function(){this.open=true};
+w.HTMLDialogElement.prototype.close=function(){this.open=false};
+w.HTMLElement.prototype.getBoundingClientRect=function(){
+ if(this.id==='bar')return {top:0,bottom:barHeight,height:barHeight};
+ if(this.classList.contains('grid'))return box(80,parseFloat(this.style.height)||300);
+ if(this.classList.contains('film')){
+  const row=this.style.gridRow?+this.style.gridRow-1:Math.floor([...this.parentElement.children].indexOf(this)/columns);
+  return box(80+row*324);
+ }
+ return box(0,0);
+};
+w.getComputedStyle=()=>({getPropertyValue:()=>String(columns),gridTemplateColumns:Array(columns).fill('200px').join(' '),rowGap:'24px'});
+w.ResizeObserver=class{observe(){} disconnect(){}};
+Object.assign(w,{Response,DecompressionStream,fetch:async url=>new Response(fs.readFileSync(url))});
+for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttribute('src').split('?')[0],'utf8'));
+(async()=>{
+ await w.catalogReady;
+ run("render(false,{shown:1200,y:1})");
+ assert.equal(run('shown'),1200);
+ assert(d.querySelector('.grid.windowed'));
+ assert(d.querySelectorAll('.film').length<100);
+ const key=run('results[805].key'),id=run('results[805].n');
+ run("scrollToState({anchor:"+JSON.stringify(key)+",y:0,offset:5})");
+ assert(d.querySelector('#film-'+id));
+ assert.equal(Math.round(d.querySelector('#film-'+id).getBoundingClientRect().top),65);
+ assert(d.querySelectorAll('.film').length<110);
+ const before=d.querySelector('#film-'+id);
+ run('toggleSeen('+id+',false)');
+ assert.equal(d.querySelector('#film-'+id),before);
+ assert.equal(before.querySelector('.seen').getAttribute('aria-pressed'),'true');
+ const saved=run('snapshot()');
+ run("switchView('watch');switchView('all')");
+ assert.equal(run('snapshot().anchor'),saved.anchor);
+ assert(Math.abs(run('snapshot().offset')-saved.offset)<1);
+ run('renderWindow(gridWindow())');
+ const originalScroll=w.scrollY;
+ columns=3;barHeight=88;w.dispatchEvent(new w.Event('resize'));
+ assert.equal(run('gridWindow().columns'),3);
+ assert.equal(Math.round(d.querySelector('#film-'+id).getBoundingClientRect().top),93);
+ assert(w.scrollY>originalScroll);
+ columns=5;barHeight=60;w.dispatchEvent(new w.Event('resize'));
+ assert.equal(Math.round(d.querySelector('#film-'+id).getBoundingClientRect().top),65);
+ run('loadMore(1500)');
+ assert.equal(run('shown'),1500);
+ assert(d.querySelectorAll('.film').length<110);
+ run("$('search').value='how to make a killing';update()");
+ assert(!d.querySelector('.grid.windowed'));
+ assert(run("results.some(f=>f.id==='tt4357198')"));
+ console.log('Virtual grid bounds, watched controls, exact scroll restoration, column changes and search OK');
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>w.close());

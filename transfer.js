@@ -106,9 +106,12 @@ function parseTrakt(data){
   });
 }
 let transferIndex;
-function transferLookup(){
-  if(transferIndex?.source===allCatalog)return transferIndex;
-  const imdb=new Map(),tmdb=new Map(),names=new Map(),titles=new Map();
+function transferLookup(withNames=true){
+  if(transferIndex?.source!==allCatalog)transferIndex={source:allCatalog};
+  if(transferIndex.imdb&&(!withNames||transferIndex.names))return transferIndex;
+  const imdb=transferIndex.imdb||new Map(),tmdb=transferIndex.tmdb||new Map();
+  const names=withNames?new Map():null,titles=withNames?new Map():null;
+  const buildIds=!transferIndex.imdb;
   const add=(index,key,f)=>{
     if(key)index.set(key,index.has(key)&&index.get(key)!==f?null:f);
   };
@@ -121,21 +124,26 @@ function transferLookup(){
     }else if(prior!==f)titles.set(key,[prior,f]);
   }
   for(const f of allCatalog){
-    add(imdb,f.id,f);
-    if(f.tmdb)add(tmdb,String(f.tmdb),f);
-    for(const t of [f.t,f.alt])if(t){
-      const title=norm(t);
+    if(buildIds){
+      add(imdb,f.id,f);
+      if(f.tmdb)add(tmdb,String(f.tmdb),f);
+    }
+    if(withNames)for(const t of [f.t,f.alt])if(t){
+      const title=t===f.t?(f.normalTitle??=norm(t)):norm(t);
       add(names,f.year+'|'+title,f);
       addTitle(title,f);
       // Letterboxd often drops the ampersand from its film URL.
       if(t.includes('&'))addTitle(norm(t.replaceAll('&','')),f);
     }
   }
-  return transferIndex={imdb,tmdb,names,titles,source:allCatalog};
+  Object.assign(transferIndex,{imdb,tmdb});
+  if(withNames)Object.assign(transferIndex,{names,titles});
+  return transferIndex;
 }
 function matchFilms(rows){
   const direct=rows.every(r=>byKey.has(r.key)&&!r.tmdb&&(!r.imdb||r.imdb===r.key));
-  const {imdb,tmdb,names,titles}=direct?{}:transferLookup(),items=[],skips=[],unresolved=[],choices=[],keys=new Set();
+  const withNames=!direct&&rows.some(r=>!byKey.has(r.picked||r.key)&&!r.imdb&&!r.tmdb);
+  const {imdb,tmdb,names,titles}=direct?{}:transferLookup(withNames),items=[],skips=[],unresolved=[],choices=[],keys=new Set();
   let duplicates=0,invalid=0;
   for(const [position,row] of rows.entries()){
     const title=String(row.title||'').trim(),year=String(row.year||'');
@@ -202,7 +210,7 @@ function filmOption(f){
 function repairResults(query){
   const value=query.trim(),id=value.match(/\btt\d{6,12}\b/i)?.[0].toLowerCase();
   if(id){
-    const f=transferLookup().imdb.get(id);
+    const f=transferLookup(false).imdb.get(id);
     return f?[f]:[];
   }
   const dated=value.match(/^(.+?)\s+\(?((?:18|19|20)\d{2})\)?$/);
@@ -659,7 +667,7 @@ async function appendPage(rows,label,more){
     const data=await readPublicPage(more.page,controller.signal);
     clearTimeout(timer);
     if(!btn.isConnected||!$('detail').open||controller.signal.aborted)return;
-    if(!data.rows.every(r=>byKey.has(r.imdb)))await ensureWorldwide();
+    if(!canMatchLoaded(data.rows))await ensureWorldwide();
     if(!btn.isConnected||!$('detail').open||controller.signal.aborted)return;
     const ids=new Set(rows.map(r=>r.imdb||r.slug));
     const fresh=data.rows.filter(r=>!ids.has(r.imdb||r.slug));
@@ -715,6 +723,17 @@ async function readLink(text,signal){
   if(!rows.length)throw Error('Paste a public IMDb or Letterboxd list URL, movie links, or titles like The Matrix (1999).');
   return {name:'Imported films',rows};
 }
+function canMatchLoaded(rows){
+  let ids;
+  return rows.every(row=>{
+    if(byKey.has(row.key||row.imdb)&&!row.tmdb)return true;
+    if(!row.imdb&&!row.tmdb)return false;
+    ids??=transferLookup(false);
+    const id=String(row.imdb||'').toLowerCase().match(/tt\d+/)?.[0];
+    const tm=String(row.tmdb||'').replace(/^movie:/,'');
+    return !!(id&&ids.imdb.get(id)||tm&&ids.tmdb.get(tm));
+  });
+}
 async function ensureWorldwide(){
   if(!worldwide)await requestWorld();
   if(!worldwide)throw Error('The full catalog is unavailable. Check your connection and try again.');
@@ -735,7 +754,7 @@ async function previewLink(){
     if(!submit.isConnected||!$('detail').open||controller.signal.aborted)return;
     status.textContent='Checking matches…';
     if(!complete)await window.catalogReady;
-    if(!rows.every(r=>byKey.has(r.key||r.imdb)&&!r.tmdb))await ensureWorldwide();
+    if(!canMatchLoaded(rows))await ensureWorldwide();
     for(const r of rows)if(!r.key&&r.imdb&&byKey.has(r.imdb))r.key=r.imdb;
     if(submit.isConnected&&$('detail').open&&!$('importPane').hidden&&!controller.signal.aborted)previewFilms(rows,name+'.csv',notice,more);
   }catch(e){

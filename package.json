@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "scripts": {
+    "build": "node build-start.cjs",
+    "test": "node check.cjs && node test-fast.cjs && node test-ui.cjs && node test-navigation.cjs && node test-transfer.cjs && node test-links.cjs && node test-workflows.cjs && node test-window.cjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.0",
+    "jsdom": "26.1.0"
+  }
+}
