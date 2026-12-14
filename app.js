@@ -11,7 +11,7 @@ const cutoff='2026-12-13';
 const calendar=window.FILMS.map((f,n)=>({...f,n,mo:f.k==='Carryover'?13:+f.d.slice(5,7),soon:f.d>cutoff,find:norm(f.t+' '+(f.a||'')+' '+(f.alt||''))}));
 const get=(k,def)=>{try{return JSON.parse(localStorage.getItem('marquee26-'+k))??def}catch{return def}};
 const put=(k,v)=>{try{localStorage.setItem('marquee26-'+k,JSON.stringify(v))}catch{}};
-let saved=new Set(get('watch',[])),watch=false,month=0,focused=null;
+let saved=new Set(get('watch',[])),watch=false,month=0;
 const fullDate=f=>months[+f.d.slice(5,7)-1]+' '+Number(f.d.slice(8))+', '+f.d.slice(0,4);
 const stamp=f=>months[+f.d.slice(5,7)-1].slice(0,3)+' '+Number(f.d.slice(8))+(f.mo===13?' ’'+f.d.slice(2,4):'');
 function poster(f,modal=false){
@@ -23,8 +23,10 @@ function poster(f,modal=false){
     a.push('https://'+host+'.metahub.space/poster/small/'+f.id+'/img');
   }
   const bg=['#384d63','#5f3733','#3c4d42','#3c354f','#57402a','#194952'][f.n%6];
-  return '<span class="art"><span class="fallback" aria-hidden="true" style="--shade:'+bg+'"><b>'+esc(f.t)+'</b><small>No poster available</small></span>'+
-    (a.length?'<img alt="" referrerpolicy="no-referrer" '+(modal||f.n<10?'loading="eager"':'loading="lazy" decoding="async"')+' data-backup="'+esc(a.slice(1).join(' '))+'" src="'+esc(a[0])+'">':'')+
+  return '<span class="art'+(f.landscape?' landscape':'')+'" style="--shade:'+bg+'">'+
+    (a.length?'':'<span class="fallback" aria-hidden="true"><b>'+esc(f.t)+'</b><small>No poster available</small></span>')+
+    (a.length?'<img alt="" referrerpolicy="no-referrer" '+(modal||f.d>='2026-01-01'&&f.d<='2026-01-04'?'loading="eager"':'loading="lazy" decoding="async"')+' data-backup="'+esc(a.slice(1).join(' '))+'" src="'+esc(a[0])+'">':'')+
+    (f.landscape?'<span class="specialTitle" aria-hidden="true">WEATHERED<small>INSIDE THE LA FIRESTORM</small></span>':'')+
     (modal?'':'<time class="stamp" datetime="'+f.d+'">'+stamp(f)+'</time>'+(f.soon?'<span class="flag">Upcoming</span>':''))+'</span>';
 }
 document.addEventListener('error',e=>{
@@ -32,7 +34,13 @@ document.addEventListener('error',e=>{
  if(!img.matches?.('.art img'))return;
  const parts=img.dataset.backup.split(' ').filter(Boolean);
  if(parts.length){img.src=parts.shift();img.dataset.backup=parts.join(' ')}
- else img.classList.add('failed');
+ else {
+   const box=img.closest('.art');
+   const name=box.closest('article')?.querySelector('.title')?.textContent||$('dt')?.textContent;
+   img.remove();
+   box.querySelector('.specialTitle')?.remove();
+   box.insertAdjacentHTML('afterbegin','<span class="fallback" aria-hidden="true"><b>'+esc(name)+'</b><small>No poster available</small></span>');
+ }
 },true);
 function scores(f){
   return '<span class="scores">'+Object.keys(expanded).map(k=>'<span aria-label="'+expanded[k]+' '+format(f,k)+'" title="'+expanded[k]+(k==='r'?' Tomatometer':'')+' · '+format(f,k)+'" class="score'+(f[k]==null?' na':'')+'">'+badge(f,k)+format(f,k)+'</span>').join('')+'</span>';
@@ -40,6 +48,28 @@ function scores(f){
 function card(f){
   const yes=saved.has(f.t);
   return '<article class="film"><button class="open" data-open="'+f.n+'" title="'+esc(f.t)+' · '+fullDate(f)+'">'+poster(f)+'<span class="title">'+esc(f.t)+'</span>'+scores(f)+'</button><button aria-pressed="'+yes+'" title="'+(yes?'Remove from':'Add to')+' watchlist" aria-label="'+(yes?'Remove from':'Add to')+' watchlist · '+esc(f.t)+'" class="save'+(yes?' saved':'')+'" data-save="'+f.n+'">'+icon('mark')+'</button></article>';
+}
+// Keep every title in the document for Find and keyboard navigation.
+// Only construct poster, bookmark and rating controls close to the viewport.
+const draw=el=>{
+ if(!el.isConnected||!el.hasAttribute('data-pending'))return;
+ const n=+el.dataset.pending;
+ observer?.unobserve(el);
+ el.outerHTML=card(calendar[n]);
+};
+const observer='IntersectionObserver' in window?new IntersectionObserver(entries=>{
+  for(const e of entries)if(e.isIntersecting)draw(e.target);
+},{rootMargin:'1200px 0px'}):null;
+$('main').addEventListener('focusin',ev=>{
+ const shell=ev.target.closest('[data-pending]');
+ if(shell){
+   const n=shell.dataset.pending;
+   draw(shell);
+   $('main').querySelector('[data-open="'+n+'"]')?.focus({preventScroll:true});
+ }
+});
+function preview(f){
+ return '<article class="film" data-pending="'+f.n+'"><button class="open" data-open="'+f.n+'"><span class="art"></span><span class="title">'+esc(f.t)+'</span><span class="scores"></span></button></article>';
 }
 function render(){
   const q=norm($('search').value),kind=$('kind').value,period=$('period').value,rated=$('rated').value,art=$('art').checked,sort=$('order').value;
@@ -56,17 +86,21 @@ function render(){
   const label=watch?'Watchlist':q?'Search results':month?months[month-1]:kind==='Carryover'?'Carryovers':period==='soon'?'Upcoming':!standard?$('orderText').textContent:'';
   const groups=new Map();
   for(const f of films){
-    const group=label||(f.mo===13?'Carryovers':months[f.mo-1]);
+    const group=label||(f.mo===13?'Carryovers':f.soon?'Upcoming':months[f.mo-1]);
     if(!groups.has(group))groups.set(group,[]);
     groups.get(group).push(f);
   }
   if(groups.has('Carryovers')){const group=groups.get('Carryovers');groups.delete('Carryovers');groups.set('Carryovers',group)}
   const total=films.length.toLocaleString('en-US')+' film'+(films.length===1?'':'s');
   $('status').textContent=total;$('apply').textContent='Show '+total;
-  $('main').innerHTML=Array.from(groups,([title,arr])=>'<section><div class="sectionHead"><h2>'+esc(title)+'</h2><span>'+arr.length.toLocaleString('en-US')+' film'+(arr.length===1?'':'s')+'</span>'+(label&&(n||month||watch||q)?'<button class="reset" data-reset>Reset</button>':'')+'</div><div class="grid">'+arr.map(card).join('')+'</div></section>').join('')||
+  observer?.disconnect();
+  let left=observer?32:Infinity;
+  $('main').innerHTML=Array.from(groups,([title,arr])=>'<section><div class="sectionHead"><h2>'+esc(title)+'</h2><span>'+arr.length.toLocaleString('en-US')+' film'+(arr.length===1?'':'s')+'</span>'+(label&&(n||month||watch||q)?'<button class="reset" data-reset>Reset</button>':'')+'</div><div class="grid">'+arr.map(f=>left-- > 0?card(f):preview(f)).join('')+'</div></section>').join('')||
      '<div class="empty"><h2>'+(watch&&!saved.size?'Your watchlist is empty':'No matching films')+'</h2><p>'+(watch&&!saved.size?'Use the bookmark on a film to save it here.':'Try a different title or clear the filters.')+'</p><button class="primary" data-reset>Browse all films</button></div>';
+  if(observer)for(const el of $('main').querySelectorAll('[data-pending]'))observer.observe(el);
+
 }
-function update(){render();window.scrollTo(0,0)}
+function update(){window.scrollTo(0,0);render()}
 function save(n){
  const f=calendar[n];saved.has(f.t)?saved.delete(f.t):saved.add(f.t);put('watch',[...saved]);$('count').textContent=saved.size;
  const article=document.querySelector('[data-open="'+n+'"]')?.parentElement;
@@ -99,7 +133,13 @@ function reset(){clear();month=0;watch=false;$('search').value='';$('order').val
 function size(big){document.body.classList.toggle('bigger',big);$('compact').setAttribute('aria-pressed',!big);$('big').setAttribute('aria-pressed',big);put('big',big)}
 $('months').innerHTML=['All months',...months.map(s=>s.slice(0,3))].map((s,i)=>'<button data-month="'+i+'">'+s+'</button>').join('');
 $('months').onclick=e=>{const b=e.target.closest('button');if(!b)return;month=+b.dataset.month;if(month&&$('kind').value==='Carryover')$('kind').value='';update();b.scrollIntoView({block:'nearest',inline:'nearest'})};
-$('order').onchange=update;$('search').oninput=()=>{month=0;$('months').scrollLeft=0;update()};
+$('order').onchange=update;
+let scheduled;
+$('search').oninput=()=>{
+ month=0;$('months').scrollLeft=0;
+ cancelAnimationFrame(scheduled);
+ scheduled=requestAnimationFrame(update);
+};
 $('watch').onclick=()=>{watch=!watch;month=0;clear();$('search').value='';update()};
 $('filters').onclick=()=>panel($('panel').hidden);$('apply').onclick=()=>{panel(false);update()};
 $('clear').onclick=()=>{clear();render()};$('panel').onchange=()=>{if($('kind').value==='Carryover')month=0;render()};
