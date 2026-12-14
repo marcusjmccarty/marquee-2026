@@ -9,7 +9,7 @@ const runScript=script=>require('vm').runInContext(fs.readFileSync(script.getAtt
 for(const script of d.querySelectorAll('script[src]')){
   if(script.getAttribute('src').startsWith('finish.js')){
     assert.equal(titles().length,15);
-    assert.equal(q('#targetName').textContent,'My List');
+    assert.equal(q('#targetList').textContent,'My Lists');assert(q('#activeRow').hidden);
     assert.equal(q('#views').querySelectorAll('button:not(.disclosure)').length,3);
     act('#listToggle');assert(q('#listOptions p'));assert(!q('#listPanel').hidden);
     d.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape'}));assert(q('#listPanel').hidden);
@@ -22,7 +22,7 @@ for(const script of d.querySelectorAll('script[src]')){
   runScript(script);
 }
 console.log('First row',titles().slice(0,5),q('#status').textContent);
-assert.equal(q('#status').textContent,'31,564 films');
+assert.equal(q('#status').textContent,'33,195 films');
 assert(!q('#ranking')&&!q('#about'));assert(q('.art .stamp')&&!q('.scores .stamp'));
 assert.equal(titles().length,15);assert.equal(titles()[0],'The Shawshank Redemption');
 act('#more button');assert.equal(titles().length,75);
@@ -39,10 +39,10 @@ set('#year','1994');assert.equal(titles().length,1);assert.equal(q('.position').
 act('#all');assert.equal(q('#year').value,'');
 set('#order','best');assert.equal(q('#apply').textContent,'Show 250 films');
 set('#order','pop');set('#popular','100');assert.equal(q('#apply').textContent,'Show 100 films');act('#clear');
-set('#year','2025');set('#order','gross');assert(!titles().includes('Ne Zha 2'));
+set('#year','2025');set('#order','gross');assert(titles().includes('Ne Zha 2'));
 act('#settings');assert.equal(pressed('[data-scope=us]'),'true');act('[data-scope=all]');
 assert.equal(titles()[0],'Ne Zha 2');act('.save');act('.seen');
-act('#settings');act('[data-scope=us]');assert(!titles().includes('Ne Zha 2'));act('#watched');assert(titles().includes('Ne Zha 2'));
+act('#settings');act('[data-scope=american]');assert(!titles().includes('Ne Zha 2'));act('#watched');assert(titles().includes('Ne Zha 2'));
 act('#watch');assert(titles().includes('Ne Zha 2'));act('#all');act('#settings');act('[data-scope=all]');
 set('#year','2026');set('#order','gross');console.log('2026',titles().slice(0,5));assert.equal(titles()[0],'Spider-Man: Brand New Day');
 set('#year','2025');assert.equal(titles()[0],'Ne Zha 2');set('#year','1999');assert(titles().includes('The Matrix'));
@@ -77,11 +77,11 @@ act('.film:nth-child(2) .open');act('[data-to-list]');set('#chooseList','');q('#
 act('[data-edit-list]');q('#listName').value='Epics';act('#listForm .primary');assert.equal(q('.listHead h2').textContent,'Epics');
 act('#all');assert.equal(q('#targetName').textContent,'Epics');assert.equal(pressed('.star'),'false');act('.open');act('#inside [data-star]');assert.equal(pressed('.star'),'true');
 const keepPoster=q('.film img');
-act('#listToggle');assert(!q('#listPanel').hidden);act('.listOption:nth-child(2) [data-target]');assert(q('#listPanel').hidden);assert.equal(q('.film img'),keepPoster);assert.equal(q('#targetName').textContent,'Best of 2026');assert.equal(pressed('.star'),'false');
+act('#listToggle');assert(!q('#listPanel').hidden);act('#listOptions [data-target]');assert(q('#listPanel').hidden);assert.equal(q('.film img'),keepPoster);assert.equal(q('#targetName').textContent,'Best of 2026');assert.equal(pressed('.star'),'false');
 act('.star');assert.equal(pressed('.star'),'true');act('.star');assert.equal(pressed('.star'),'false');
-act('#listToggle');act('[data-target]');assert.equal(pressed('.star'),'true');act('.star');
+act('#listToggle');act('#listOptions [data-target]');assert.equal(pressed('.star'),'true');act('.star');
 act('#listToggle');act('#lists');assert.equal(qq('[data-list]').length,2);act('.collection:nth-child(2)');assert(q('.film:nth-child(2) .review').textContent.includes('Loved this!'));
-act('#listToggle');act('.listOption:nth-child(2) [data-target]');
+act('#listToggle');act('#listOptions [data-target]');
 act('.film:nth-child(2) .star');act('#keepFilm');assert.equal(titles().length,2);
 act('.film:nth-child(2) .star');act('#confirmRemove');assert.equal(titles().length,1);act('#toast button');
 assert(q('.film:nth-child(2) .review').textContent.includes('Loved this!'));

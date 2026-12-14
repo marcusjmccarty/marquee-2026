@@ -11,8 +11,8 @@
 <link rel="dns-prefetch" href="https://images.metahub.space">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&amp;family=DM+Sans:wght@400..1000&amp;display=swap">
-<link rel="stylesheet" href="style.css?v=13">
-<script defer src="start.js?v=13"></script>
+<link rel="stylesheet" href="style.css?v=14">
+<script defer src="start.js?v=14"></script>
 <template id="catalogFiles">
 <script src="merge.js?v=11"></script>
 <script src="films.js?v=3"></script>
@@ -41,7 +41,7 @@
 <script src="catalog/scores2.js"></script>
 </template>
 <script defer src="catalog/openings.js?v=13"></script>
-<script defer src="finish.js?v=11"></script>
+<script defer src="finish.js?v=14"></script>
 
 </head>
 <body>
@@ -71,12 +71,17 @@
       <button id="watch" data-view="watch" aria-pressed="false"><svg aria-hidden="true"><use href="#mark"/></svg>Watchlist<span id="count"></span></button>
       <button id="watched" data-view="watched" aria-pressed="false"><svg aria-hidden="true"><use href="#eye"/></svg>Watched<span id="seenCount"></span></button>
       <div class="menuPair" id="listMenu">
-        <button id="targetList" aria-pressed="false"><svg aria-hidden="true"><use href="#star"/></svg><span id="targetName">My List</span></button>
+        <button id="targetList" aria-pressed="false"><svg aria-hidden="true"><use href="#star"/></svg><span>My Lists</span></button>
         <button class="disclosure" id="listToggle" aria-expanded="false" aria-controls="listPanel" aria-label="Choose or manage lists"><svg class="arrow" aria-hidden="true"><use href="#down"/></svg></button>
       </div>
     </nav>
     <section id="listPanel" aria-label="My lists" hidden>
-      <div class="listTop"><h2>Choose active list</h2><button id="lists" data-view="lists">View all <span aria-hidden="true">→</span></button></div>
+      <div class="listTop"><h2 id="activeHeading">Active list</h2><button id="lists" data-view="lists">View all <span aria-hidden="true">→</span></button></div>
+      <div class="listOption current" id="activeRow" hidden>
+        <button class="selectTarget" aria-pressed="true"><span><span id="targetName"></span><small id="activeSize"></small></span><svg aria-hidden="true"><use href="#checked"/></svg></button>
+        <button class="goList">Go to list<svg aria-hidden="true"><use href="#down"/></svg></button>
+      </div>
+      <h3 id="otherHeading" hidden>Switch active list</h3>
       <input id="findList" type="search" aria-label="Search my lists" autocomplete="off" placeholder="Find a list" hidden>
       <div id="listOptions"></div>
       <p id="noLists" hidden>No matching lists</p>
@@ -96,6 +101,7 @@
         <section class="years">
           <h2>Year</h2>
           <input id="year" type="hidden">
+          <input id="acrossAll" type="checkbox" hidden>
           <button data-year="" id="allYears">All Years</button>
           <div id="yearGrid" role="group" aria-label="Years"></div><p hidden id="noYear">No years yet</p>
         </section>

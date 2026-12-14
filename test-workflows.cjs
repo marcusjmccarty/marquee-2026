@@ -42,7 +42,7 @@ run(fs.readFileSync('transfer.js','utf8'));
   pointer('#listMenu','leave');await sleep(265);assert(q('#listPanel').hidden);
   click('#targetList');assert.equal(run('view'),'lists');assert.equal(d.querySelectorAll('[data-list]').length,2);
   click('#all');assert.equal(run('view'),'all');
-  click('#listToggle');click('[data-target=B]');assert.equal(q('#targetName').textContent,'Another list');
+  click('#listToggle');click('[data-target=B]');assert.equal(q('#targetName').textContent,'Another list');assert.equal(q('#targetList').textContent,'My Lists');
   assert.equal(run('view'),'all');click('#targetList');assert.equal(run('view'),'lists');
   click('#listToggle');click('[data-go-list=A]');assert.equal(q('.listHead h2').textContent,'My favorites');
   assert.equal(run('activeId'),'B');

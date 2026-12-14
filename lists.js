@@ -12,9 +12,20 @@ function activateList(id,persist=true){
   activeId=collections.find(l=>l.id===id)?.id||collections[0]?.id||null;
   starred=new Set(activeList()?.items.map(i=>i.key));
   if(persist)put('activeList',activeId);
-  const label=activeList()?.name;
-  $('targetName').textContent=label||'My List';
-  $('targetList').setAttribute('aria-label',label?'My lists · Active list is '+label:'Open my lists');
+  const list=activeList(),row=$('activeRow');
+  $('targetName').textContent=list?.name||'';
+  $('targetList').title=list?'Active list · '+list.name:'My Lists';
+  $('targetList').setAttribute('aria-label','My Lists');
+  $('activeHeading').textContent=list?'Active list':'My Lists';
+  $('otherHeading').hidden=collections.length<2;
+  row.hidden=!list;
+  if(list){
+    const label=row.querySelector('.selectTarget'),go=row.querySelector('.goList');
+    label.dataset.target=go.dataset.goList=list.id;
+    label.setAttribute('aria-label','Active list, '+list.name);
+    go.setAttribute('aria-label','Go to list, '+list.name);
+    $('activeSize').textContent=list.items.length.toLocaleString('en-US')+(list.items.length===1?' film':' films');
+  }
 }
 function readCollections(){
   const lists=get('lists',[]);
@@ -53,19 +64,17 @@ function chooseTarget(){
   $('findList').hidden=collections.length<6;
   $('findList').value='';
   $('noLists').hidden=true;
-  $('listOptions').innerHTML=collections.length?collections.map(l=>{
-    const name=esc(l.name),id=esc(l.id),current=activeId===l.id;
-    return '<div class="listOption'+(current?' current':'')+'">'+
-      '<button class="selectTarget" data-target="'+id+'" aria-pressed="'+current+'" aria-label="'+(current?'Active list, ':'Make active, ')+name+'">'+
-      '<span>'+name+'<small>'+amount(l.items.length)+(current?' · Active':'')+'</small></span>'+(current?icon('checked'):'')+'</button>'+
+  $('listOptions').hidden=collections.length===1;
+  $('listOptions').innerHTML=collections.length?collections.filter(l=>l.id!==activeId).map(l=>{
+    const name=esc(l.name),id=esc(l.id);
+    return '<div class="listOption"><button class="selectTarget" data-target="'+id+'" aria-pressed="false" aria-label="Make active, '+name+'">'+
+      '<span>'+name+'<small>'+amount(l.items.length)+'</small></span></button>'+
       '<button class="goList" data-go-list="'+id+'" aria-label="Go to list, '+name+'">Go to list'+icon('down')+'</button></div>';
   }).join(''):'<p>Start a list, then use the star on a poster to add a film.</p>';
   $('listPanel').hidden=false;
   $('listToggle').setAttribute('aria-expanded','true');
   positionListMenu();
-  const options=$('listOptions');
-  const active=options.querySelector('.current .selectTarget');
-  options.scrollTop=active?Math.max(0,active.parentElement.offsetTop-options.clientHeight/3):0;
+  $('listOptions').scrollTop=0;
 }
 // Leave transfer code off the critical path. Load only after an explicit
 // request, or when following one of this site's shared list links.
@@ -74,7 +83,7 @@ function loadTransfers(){
   if(typeof transferHome==='function')return Promise.resolve();
   if(!transferLoader)transferLoader=new Promise((resolve,reject)=>{
     const el=document.createElement('script');
-    el.src='transfer.js?v=13';
+    el.src='transfer.js?v=14';
     el.onload=resolve;
     el.onerror=()=>{transferLoader=null;el.remove();reject(Error('Transfer tools unavailable.'))};
     document.head.append(el);
@@ -101,8 +110,8 @@ function initListMenu(){
   $('findList').oninput=()=>{
     const query=norm($('findList').value);
     let matches=0;
-    for(const [i,row] of [...$('listOptions').children].entries()){
-      row.hidden=!norm(collections[i].name).includes(query);
+    for(const row of $('listOptions').querySelectorAll('.listOption')){
+      row.hidden=!norm(row.querySelector('.selectTarget>span').firstChild.textContent).includes(query);
       if(!row.hidden)matches++;
     }
     $('noLists').hidden=!!matches;
@@ -112,7 +121,8 @@ function initListMenu(){
     if(!['ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(e.key))return;
     const focused=e.target.closest('.listOption');
     if(!focused&&e.key!=='ArrowDown')return;
-    const rows=[...$('listOptions').querySelectorAll('.listOption:not([hidden])')];
+    const rows=[...$('listPanel').querySelectorAll('.listOption:not([hidden])')];
+    if(e.target===$('findList'))rows.shift();
     if(!rows.length)return;
     const idx=rows.indexOf(focused);
     const next=e.key==='ArrowUp'?Math.max(0,idx-1):e.key==='ArrowDown'?Math.min(rows.length-1,idx+1):idx;
@@ -121,7 +131,7 @@ function initListMenu(){
     const row=rows[next];
     row.querySelector(action?'.goList':'.selectTarget').focus();
   };
-  $('listOptions').onclick=e=>{
+  $('activeRow').onclick=$('listOptions').onclick=e=>{
     const b=e.target.closest('button');
     if(!b)return;
     closeListMenu(true);

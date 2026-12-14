@@ -1,7 +1,7 @@
 'use strict';
 // Keep each catalog, saved view and individual list independent. The session
 // copy also lets two browser tabs browse at different positions.
-const fieldIds=['year','order','months','genre','kind','gross','popular','period','rated','search','unseen','unlisted'];
+const fieldIds=['year','order','months','genre','kind','gross','popular','period','rated','search','unseen','unlisted','acrossAll'];
 const navKey='marquee26-browsing-v1';
 let pages=new Map(),saveTimer,restoreId=0;
 function route(){
@@ -65,6 +65,7 @@ function loadFilters(state){
     else if(typeof value==='string'&&(el.type==='search'||[...el.options].some(o=>o.value===value)))el.value=value;
   }
   if(!activeList())$('unlisted').checked=false;
+  if(view!=='all'||!$('search').value.trim())$('acrossAll').checked=false;
   if($('year').value&&$('year').value!=='2026')$('period').value='';
 }
 function scrollToState(state){

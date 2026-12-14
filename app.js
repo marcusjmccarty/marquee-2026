@@ -35,7 +35,9 @@ const starText=f=>activeList()?(starred.has(f.key)?'Remove from ':'Add to ')+act
 const saveText=f=>saved.has(f.key)?'Remove from watchlist':'Add to watchlist';
 const seenText=f=>seen.has(f.key)?'Mark as unwatched':'Mark as watched';
 const dollars=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
-const displayedDate=f=>$('kind').value&&f.opening?f.opening:f.d;
+const acrossAll=()=>view==='all'&&$('acrossAll').checked;
+const useUSDates=()=>!!$('kind').value||(view==='all'&&scope==='us'&&!acrossAll());
+const displayedDate=f=>useUSDates()&&f.opening?f.opening:f.d;
 function fullDate(f){
   const d=displayedDate(f);
   return months[+d.slice(5,7)-1]+' '+Number(d.slice(8))+', '+d.slice(0,4);
@@ -155,8 +157,13 @@ const byTop=(a,b)=>b.top-a.top||b.votes-a.votes||b.pop-a.pop;
 const byPop=(a,b)=>b.pop-a.pop||b.votes-a.votes;
 const firstUS=new Set(front.keys);
 let allCatalog=front.films.slice(0,firstBatch),usCatalog=front.films.filter(f=>firstUS.has(f.key));
-let scope=get('scope','us')==='all'?'all':'us';
-const discovery=()=>scope==='us'?usCatalog:allCatalog;
+let marketCatalog=front.films.filter(f=>firstUS.has(f.key)||f.opening);
+const scopes=[['us','US catalog','American productions and films released in US theaters'],
+  ['american','American productions only','US productions and co-productions'],
+  ['all','All films','All countries, including films with missing credits']];
+let scope=get('scope','us');
+if(!scopes.some(s=>s[0]===scope))scope='us';
+const discovery=()=>scope==='all'||acrossAll()?allCatalog:scope==='american'?usCatalog:marketCatalog;
 const chartCache=new Map(),preordered=new WeakSet();
 // A first-run query should only sort the films with an opening, and
 // subsequent year changes can reuse the smaller, date-specific index.
@@ -172,6 +179,7 @@ function theatrical(source){
 function charts(personal=false,openings=false){
   const base=personal?allCatalog:discovery();
   const source=openings?theatrical(base):base;
+  const usDates=openings||base===marketCatalog;
   if(!chartCache.has(source)){
     const orders=new Map();
     if(preordered.has(source))orders.set('top',source);
@@ -180,7 +188,7 @@ function charts(personal=false,openings=false){
     chartCache.set(source,{
       sorted(sort){
         if(!orders.has(sort)){
-          const compareFilms=compare(sort,openings);
+          const compareFilms=compare(sort,usDates);
           orders.set(sort,source.slice().sort((a,b)=>compareFilms(a,b)||a.n-b.n));
         }
         return orders.get(sort);
@@ -189,7 +197,7 @@ function charts(personal=false,openings=false){
         if(!yearRows){
           yearRows=new Map();
           for(const f of this.sorted('top')){
-            const y=openings?f.opening.slice(0,4):f.year;
+            const y=usDates&&f.opening?f.opening.slice(0,4):f.year;
             if(!yearRows.has(y))yearRows.set(y,[]);
             yearRows.get(y).push(f);
           }
@@ -199,7 +207,7 @@ function charts(personal=false,openings=false){
         const key=year+'-'+sort;
         if(!yearOrders.has(key)){
           if(yearOrders.size>=12)yearOrders.delete(yearOrders.keys().next().value);
-          const cmp=compare(sort,openings);
+          const cmp=compare(sort,usDates);
           yearOrders.set(key,rows.slice().sort((a,b)=>cmp(a,b)||a.n-b.n));
         }
         return yearOrders.get(key);
@@ -209,7 +217,7 @@ function charts(personal=false,openings=false){
   return chartCache.get(source);
 }
 function settings(){
-  const choices=[['us','American films','U.S. productions and co-productions'],['all','All films','Every country, including films with missing credits']];
+  const choices=scopes;
   const options=choices.map(([id,label,detail])=>'<button class="choice" data-scope="'+id+'" aria-pressed="'+(scope===id)+'" '+(id==='us'&&!usCatalog.length?'disabled':'')+'><span>'+label+'<small>'+detail+'</small></span>'+icon('checked')+'</button>').join('');
   show('<div class="copy entry choices"><h2 id="dt">Settings</h2><h3>Movie catalog</h3>'+options+'<p>Applies to browsing and finding films to add. Your saved films stay visible in every list.</p><button class="reset" id="openTransfer">Import, export &amp; backups</button><button class="reset" id="coverage">Sources &amp; coverage</button></div>');
   $('coverage').onclick=about;
@@ -220,21 +228,22 @@ function settings(){
     remember();
     const previous=pages.get(pageKey());
     scope=b.dataset.scope;
+    previous.fields.acrossAll=false;
     const stored=put('scope',scope);
     if(view==='all'||view==='lists'){
       if(!pages.has(pageKey()))pages.set(pageKey(),{fields:previous.fields,y:0});
       restorePage();
     }
     if(!stored)tell('Browser storage is unavailable. This setting lasts until reload.');
-    else tell(scope==='us'?'Showing American films':'Showing films from all countries');
+    else tell(choices.find(s=>s[0]===scope)[1]);
   });
 }
-function compare(sort,openings=!!$('kind').value){
+function compare(sort,usDates=useUSDates()){
   if(sort==='top'||sort==='best')return byTop;
   if(sort==='pop')return byPop;
   if(sort==='date'||sort==='latest'){
     const sign=sort==='date'?1:-1;
-    if(openings)return (a,b)=>sign*a.opening.localeCompare(b.opening)||byDay(a,b);
+    if(usDates)return (a,b)=>sign*(a.opening||a.d).localeCompare(b.opening||b.d)||byDay(a,b);
     return (a,b)=>sign*byDay(a,b);
   }
   if(sort==='alpha')return byName;
@@ -245,14 +254,20 @@ function counts(){
   $('seenCount').textContent=seen.size||'';
 }
 function searchable(f){
-  if(f.find==null)f.find=norm(f.t+(f.alt||'')+(f.a||'')+f.year);
+  if(f.find==null){
+    const title=f.normalTitle??=norm(f.t),alt=norm(f.alt||''),director=norm(f.a||'');
+    const openingYear=f.opening?.slice(0,4);
+    f.find=[title+f.year,alt&&alt+f.year,openingYear&&openingYear!==f.year?title+openingYear:'',
+      title+director,director+f.year,f.id||''].join('|');
+  }
   return f.find;
 }
 let lastSearch=null;
 function exactFirst(films,search){
   const exact=[],others=[];
   for(const film of films){
-    if(searchable(film).startsWith(search)&&(film.normalTitle??=norm(film.t))===search)exact.push(film);
+    const t=film.normalTitle??=norm(film.t);
+    if(t===search||t+film.year===search||film.id===search)exact.push(film);
     else others.push(film);
   }
   return exact.concat(others);
@@ -265,7 +280,9 @@ function render(keepPosition=false,state=null){
   if(keepPosition)state=snapshot();
   pendingPage=null;
   scheduleSave();
-  const search=norm($('search').value),month=+$('months').value,year=$('year').value;
+  const query=$('search').value.trim();
+  if(!query)$('acrossAll').checked=false;
+  const search=norm(view==='lists'?query:query.match(/^(?:https?:\/\/)?(?:www\.|m\.)?imdb\.com\/title\/(tt\d+)\b/i)?.[1]||query),month=+$('months').value,year=$('year').value;
   const kind=$('kind').value,period=$('period').value,rated=$('rated').value,genre=$('genre').value;
   const minGross=+$('gross').value,popular=+$('popular').value;
   const unlisted=!!activeList()&&!inList()&&$('unlisted').checked;
@@ -297,7 +314,7 @@ function render(keepPosition=false,state=null){
   $('period').parentElement.hidden=!!year&&year!=='2026';
   filterState(year,sort,filterCount);
   searchHint();
-  $('search').setAttribute('aria-label',view==='lists'?'Search lists':'Search by title or director');
+  $('search').setAttribute('aria-label',view==='lists'?'Search lists':acrossAll()?'Search all countries':'Search by title or director');
   if(view==='lists'){
     results=[];shown=0;
     $('main').classList.remove('ranked');
@@ -311,7 +328,7 @@ function render(keepPosition=false,state=null){
   if(inList())currentList().items.forEach((item,i)=>entries.set(item.key,{...item,number:i+1}));
   const list=inList()?[...entries.keys()].filter(key=>byKey.has(key)):view==='watched'?[...seen]:view==='watch'?[...saved]:null;
   const personalKeys=inList()?[...entries.keys()]:list;
-  const needWorld=!worldwide&&(view==='all'?scope==='all'&&complete:
+  const needWorld=!worldwide&&(view==='all'?(scope==='all'||acrossAll())&&complete:
     personalKeys.some(k=>!byKey.has(k)));
   const needsCatalog=!complete&&(kind||view==='all'&&(year||filterCount||search||sort!=='top'||state?.y));
   if(needsCatalog||needWorld){
@@ -334,15 +351,16 @@ function render(keepPosition=false,state=null){
     year?chart.inYear(year,order):chart.sorted(order);
   // While typing, a longer query can only narrow the previous set. Save
   // the original ordering before lifting exact title matches to the top.
+  const localDates=useUSDates();
   const simple=!filterCount&&!list;
   const candidates=simple&&search&&lastSearch?.source===source&&search.startsWith(lastSearch.query)?lastSearch.rows:source;
   results=simple?search?candidates.filter(f=>searchable(f).includes(search)):source:source.filter(f=>{
-    const date=kind?f.opening:f.d;
+    const date=kind?f.opening:localDates&&f.opening||f.d;
     if(list&&(!date||year&&!date.startsWith(year)))return false;
     if(month&&+date.slice(5,7)!==month)return false;
     if(genre&&!(f.genres??=f.genre?.split(', ')||[]).includes(genre))return false;
     if(unlisted&&starred.has(f.key)||unseen&&seen.has(f.key))return false;
-    if(period&&((period==='soon')!==(kind?date>'2026-12-13':f.soon)))return false;
+    if(period&&((period==='soon')!==(date>'2026-12-13')))return false;
     if(minGross&&!(f.gross>=minGross))return false;
     if(rated==='all'&&(f.i==null||f.r==null||f.m==null))return false;
     if(rated&&rated!=='all'&&!(f[rated]>={i:7,r:80,m:75}[rated]))return false;
@@ -378,7 +396,7 @@ function render(keepPosition=false,state=null){
     results=best;
   }
   if(!isOrdered()&&search&&sort!=='pop')results=exactFirst(results,search);
-  const total=amount(!complete&&view==='all'?(scope==='us'?front.american:front.count):results.length);
+  const total=amount(!complete&&view==='all'?(scope==='us'?front.market:scope==='american'?front.american:front.count):results.length);
   $('status').textContent=total;
   $('apply').textContent='Show '+total;
   $('apply').title=view==='watch'?'Watchlist':view==='watched'?'Watched':inList()?currentList().name:'All films';
@@ -400,7 +418,10 @@ function emptyMessage(){
   const watch=view==='watch'&&!saved.size,empty=view==='watched'&&!seen.size;
   const title=empty?'What have you seen?':watch?'Your watchlist is empty':'No matching films';
   if(!empty&&!watch&&$('search').value.trim()){
-    return '<div class="empty"><h2>No matching films</h2><p>Try a different title or remove a filter.</p><button class="primary" data-search-reset>Clear search</button>'+($('clear').disabled?'':'<button class="reset" data-reset>Reset filters</button>')+'</div>';
+    const expand=view==='all'&&(scope!=='all'&&!acrossAll()||!$('clear').disabled);
+    return '<div class="empty"><h2>No matching films</h2><p>'+(expand?'Try this search across every year and country.':'Try another title, director or IMDb link.')+'</p>'+
+      (expand?'<button class="primary" data-search-world>Search all films</button><button class="reset" data-search-reset>Clear search</button>':'<button class="primary" data-search-reset>Clear search</button>')+
+      ($('clear').disabled?'':'<button class="reset" data-reset>Reset filters</button>')+'</div>';
   }
   if(!empty&&!watch&&$('kind').value){
     return '<div class="empty"><h2>No matching US openings</h2><p>Earlier years have partial coverage. Try another year or include other release formats.</p><button class="primary" data-formats>Show all formats</button></div>';
@@ -412,7 +433,7 @@ function update(){restoreId++;hideToast();window.scrollTo(0,0);render()}
 function clear(){
   for(const id of ['kind','period','rated','search','genre','year','popular','gross'])$(id).value='';
   $('months').value='0';
-  $('unseen').checked=$('unlisted').checked=false;
+  $('acrossAll').checked=$('unseen').checked=$('unlisted').checked=false;
   if($('order').value==='best')$('order').value='top';
 }
 let toastTimer;
@@ -490,7 +511,7 @@ function openFilm(n){
  const links={i:f.id?'https://www.imdb.com/title/'+f.id+'/':'https://www.imdb.com/find/?s=tt&q='+q,r:f.rt?'https://www.rottentomatoes.com/m/'+f.rt:'https://www.rottentomatoes.com/search?search='+q,m:f.mcSlug?'https://www.metacritic.com/movie/'+f.mcSlug+'/':'https://www.metacritic.com/search/'+q+'/?category=2'};
  const ratings=Object.keys(expanded).map(k=>'<a target="_blank" rel="noopener noreferrer" href="'+esc(links[k])+'">'+badge(f,k)+expanded[k]+'<strong>'+format(f,k)+'</strong>'+(f[k]!=null&&k!=='r'?'<small>/ '+(k==='i'?10:100)+'</small>':'')+'</a>').join('');
  const detail=[f.a,f.runtime].filter(Boolean).map(esc).join(' · ');
- const tag=$('kind').value&&f.opening?'US theatrical opening':{Wide:'Wide release',Limited:'Limited release',Event:'Special engagement',Reissue:'Reissue',Carryover:'Played in 2026'}[f.k]||'';
+ const tag=useUSDates()&&f.opening?'US theatrical opening':{Wide:'Wide release',Limited:'Limited release',Event:'Special engagement',Reissue:'Reissue',Carryover:'Played in 2026'}[f.k]||'';
  show('<div class="details">'+poster(f,true)+'<div class="desc"><div class="eyebrow">'+(displayedDate(f)>'2026-12-13'?'Upcoming · ':'')+fullDate(f)+'</div><h2 id="dt">'+esc(f.t)+'</h2>'+(tag?'<p>'+tag+'</p>':'')+(detail?'<p>'+detail+'</p>':'')+(f.genre?'<p>'+esc(f.genre)+'</p>':'')+(f.gross?'<p>Worldwide gross · '+dollars.format(f.gross)+'</p>':'')+'<div class="ratings">'+ratings+'</div><button class="secondary" data-save="'+n+'">'+icon('mark')+saveText(f)+'</button><button class="secondary" data-seen="'+n+'">'+icon('eye')+seenText(f)+'</button><button class="primary" data-star="'+n+'">'+icon('star')+esc(starText(f))+'</button><button class="secondary" data-to-list="'+n+'">'+icon('listIcon')+'Rate &amp; review</button></div></div>');
 }
 function about(){
@@ -588,7 +609,7 @@ $('months').innerHTML=['All months',...months].map((s,i)=>'<option value="'+i+'"
 const years=front.years;
 const usYears=years.filter(year=>year>=front.firstAmericanYear);
 function inCatalogYears(){
-  return (view==='all'||view==='lists')&&scope==='us'?usYears:years;
+  return (view==='all'||view==='lists')&&scope!=='all'&&!acrossAll()?usYears:years;
 }
 // Only build the year buttons when the menu is used. A saved list can
 // contain films from any country, even while discovery is set to US.
@@ -688,6 +709,15 @@ document.addEventListener('click',e=>{
   if('save' in data)save(+data.save);
   if('seen' in data)toggleSeen(+data.seen);
   if('reset' in data)resetFilters();
+  if('searchWorld' in data){
+    const query=$('search').value,previous=snapshot();
+    clear();
+    $('order').value='top';
+    $('search').value=query;
+    $('acrossAll').checked=true;
+    update();
+    tell('Searching all films','Undo',()=>{loadFilters(previous);update()});
+  }
   if('searchReset' in data){$('search').value='';update();$('search').focus()}
 });
 document.addEventListener('keydown',e=>{
@@ -722,7 +752,7 @@ checkSharedLink();
 // The starter rows keep the same numeric IDs across the domestic and
 // worldwide snapshots. Index by that ID even when a country is absent.
 function attachCatalog(films,american,full,sorted=false){
-  if(films.length!==(full?front.count:front.american)||american.length!==front.american)throw Error('Incomplete film data');
+  if(films.length!==(full?front.count:front.market)||american.length!==front.american)throw Error('Incomplete film data');
   const wasReady=complete,state=pendingPage;
   const slots=new Array(front.count),index=new Map();
   for(const f of films){
@@ -739,9 +769,15 @@ function attachCatalog(films,american,full,sorted=false){
   allCatalog=films;
   byKey=index;
   usCatalog=american;
+  // Keep production membership separate from where the film opened.
+  // Build the same union for a cold start and after expanding worldwide.
+  if(full){
+    const productions=new Set(american);
+    marketCatalog=films.filter(f=>productions.has(f)||f.opening);
+  }else marketCatalog=films;
   complete=true;
   worldwide=full;
-  if(sorted){preordered.add(american);preordered.add(films)}
+  if(sorted){preordered.add(american);preordered.add(films);preordered.add(marketCatalog)}
   chartCache.clear();
   recentGrids.clear();
   lastSearch=null;

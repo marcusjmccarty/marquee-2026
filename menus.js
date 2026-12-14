@@ -9,7 +9,7 @@ function initMenus(){
       first:()=>$('year').value&&$('yearGrid').querySelector('[aria-pressed=true]')||$('allYears')},
     {pair:$('listMenu'),label:$('targetList'),toggle:$('listToggle'),body:$('listPanel'),
       open:chooseTarget,close:()=>closeListMenu(),
-      first:()=>$('findList').hidden?$('listOptions').querySelector('.current .selectTarget')||$('newTarget'):$('findList')}
+      first:()=>$('findList').hidden?activeList()?$('activeRow').querySelector('.selectTarget'):$('newTarget'):$('findList')}
   ];
   function cancel(){clearTimeout(enterTimer);clearTimeout(leaveTimer)}
   function dismiss(){cancel();hovered=null;for(const item of pairs)item.close()}

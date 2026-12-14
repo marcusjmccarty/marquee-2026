@@ -35,7 +35,7 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
   w.readCollections();
   click('#listToggle');assert(!q('#findList').hidden);
   q('#findList').value='Next 4';q('#findList').oninput();
-  assert.equal(d.querySelectorAll('.listOption:not([hidden])').length,1);
+  assert.equal(d.querySelectorAll('#listOptions .listOption:not([hidden])').length,1);
   q('#findList').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));
   assert.equal(d.activeElement.dataset.target,'b4');
   d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
@@ -149,5 +149,69 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
   click('#apply');click('#all');click('#settings');click('[data-scope="all"]');click('#filters');
   assert.equal(q('#yearGrid').lastElementChild.dataset.year,'1874');
   assert.deepEqual(Array.from(q('#yearGrid').children,b=>b.dataset.year),Array.from(new Set(run('allCatalog.map(f=>f.year)'))).sort().reverse());
+  // Importing a real-world list can involve both duplicate title/year
+  // combinations and a festival date from a different year.
+  w.transferHome();
+  const nolan=[
+    'the-dark-knight','interstellar','the-prestige','inception','memento','oppenheimer',
+    'batman-begins','the-dark-knight-rises','the-odyssey-2026','dunkirk-2017','insomnia-2002','following','tenet'
+  ];
+  reader='Title: Every Christopher Nolan film, ranked by the Letterboxd community, a list by Letterboxd\n'+
+    nolan.map(s=>'[film](https://letterboxd.com/film/'+s+'/)').join('\n');
+  q('#importUrl').value='https://letterboxd.com/crew/list/every-christopher-nolan-film-ranked-by-the/';
+  await w.previewLink();
+  assert.equal(q('#matchTotal strong').textContent,'11 films matched');
+  assert.equal(q('#useSuggestions').textContent,'Use 2 suggested matches');
+  assert.equal(d.querySelectorAll('#versions select').length,2);
+  click('#useSuggestions');
+  assert.equal(q('#matchTotal strong').textContent,'13 films matched');
+  assert.match(q('.sample li:nth-child(9)').textContent,/The Odyssey 2026/);
+  assert.match(q('.sample li:nth-child(12)').textContent,/Following 1999/);
+  assert.equal(q('#versions select').value,'The Odyssey');
+  assert.equal(q('#versions select[data-choice="1"]').value,'tt0154506');
+  click('#transferBack');
+  assert.equal(w.pastedPage('boxd.it/1aBc9?utm=private').href,'https://boxd.it/1aBc9');
+  assert.equal(w.pastedPage('https://boxd.it.evil/1aBc9'),undefined);
+  assert.equal(w.pastedPage('imdb.com/chart/top/?ref_=abc').href,'https://www.imdb.com/chart/top/');
+  // Repair a misspelling in place. Preserve the rank, rating and note,
+  // even if the value contains markup. Never insert it as HTML.
+  q('#importUrl').value='Position\tTitle\tYear\tYour Rating\tDescription\n1\tInception\t2010\t9\tGreat!\n2\tMispelled Film\t2026\t8.5\tA private <b>note</b>\n3\tMemento\t2000\t7\t';
+  await w.previewLink();
+  assert(q('#repair'));assert.equal(q('#matchTotal strong').textContent,'2 films matched');
+  q('#repair').open=true;await tick();
+  q('#repairQuery').value='tt4357198';q('#repairQuery').oninput();
+  await new Promise(resolve=>w.requestAnimationFrame(resolve));
+  click('#repairResults button');
+  assert.equal(q('#matchTotal strong').textContent,'3 films matched');
+  assert.match(q('.sample li:nth-child(2)').textContent,/How to Make a Killing 2026 · 8.5/);
+  click('#undoPick');assert.equal(q('#matchTotal strong').textContent,'2 films matched');
+  q('#repairQuery').value='How to Make a Killing 2026';q('#repairQuery').oninput();
+  await new Promise(resolve=>w.requestAnimationFrame(resolve));
+  click('#repairResults button');
+  q('#listName').value='Sheet';click('#confirmImport');
+  const sheet=w.makeBackup().lists.find(l=>l.name==='Sheet');
+  assert.equal(sheet.items[1].key,'How to Make a Killing');
+  assert.equal(sheet.items[1].review,'A private <b>note</b>');assert.equal(sheet.items[1].rating,8.5);
+  click('[data-export-list]');click('#copyImdb');await tick();
+  w.navigator.clipboard={async writeText(text){copied=text}};
+  click('#queueCopy');await tick();assert.equal(copied,'Inception');
+  click('#queueDone');await tick();assert.equal(copied,'How to Make a Killing');
+  assert.equal(q('#imdbProgress').textContent,'1 of 3 checked');
+  click('#transferBack');click('#letterboxd');
+  assert.equal(q('#includeNotes').checked,false);
+  assert.equal(q('#letterboxdTools a').href,'https://letterboxd.com/list/new/');
+  run('downloadFile=(name,text)=>{window.lastFile={name,text}}');
+  click('#saveLetterboxd');await tick();
+  assert.equal(w.lastFile.name,'Sheet - Letterboxd.csv');
+  assert(!w.lastFile.text.includes('private'));
+  assert.deepEqual(Array.from(w.parseFilmCsv(w.lastFile.text),r=>r.title),['Inception','How to Make a Killing','Memento']);
+  click('#includeNotes');click('#saveLetterboxd');await tick();
+  assert(w.lastFile.text.includes('A private <b>note</b>'));
+  const rated=w.matchFilms(w.pastedRows('1. The Matrix (1999) ★★★★½\n2. The Godfather (1972) 8.5/10\n3. How to Make a Killing (2026)'));
+  assert.deepEqual(Array.from(rated.items,i=>i.rating),[9,8.5,0]);
+  assert.equal(w.matchFilms(w.pastedRows('Blade Runner 2049')).items[0].key,'tt1856101');
+  const adjacent=w.matchFilms(w.pastedRows('Following (1998)'));
+  assert.equal(adjacent.items.length,0);assert.equal(adjacent.choices[0].films[0].id,'tt0154506');
+  console.log('Ordered repairs, ambiguous years, director suggestions, spreadsheet pasting, IMDb queue and private Letterboxd export OK');
   console.log('Years, list controls, deferred loading, grid reuse, link previews, privacy, IMDb export, reader fixtures and clipboard fallback OK');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>w.close());

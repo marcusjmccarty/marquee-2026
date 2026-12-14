@@ -10,7 +10,7 @@ w.HTMLElement.prototype.scrollIntoView=()=>{};
 w.HTMLDialogElement.prototype.showModal=function(){this.open=true};
 w.HTMLDialogElement.prototype.close=function(){this.open=false};
 Object.assign(w,{Response,DecompressionStream,fetch:async url=>{
-  assert.match(url,/^catalog\/fast\/(us|other)-[\da-f]+\.bin$/);
+  assert.match(url,/^catalog\/fast\/(us|other|market)-[\da-f]+\.bin$/);
   requests.push(url);
   return new Response(fs.readFileSync(url));
 }});
@@ -20,11 +20,32 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
   const poster=d.querySelector('.film img');
   await w.catalogReady;
   assert.equal(run('complete'),true);assert.equal(run('worldwide'),false);
-  assert.equal(run('byKey.size'),31564);
+  assert.equal(run('byKey.size'),33195);
   assert.equal(d.querySelector('.film img'),poster);
   assert(!requests.some(url=>url.includes('/other-')));
   assert.equal(run('calendar.find(f=>f?.id==="tt0111161").m'),82);
   assert.equal(run('usCatalog.some(f=>f.t==="Ne Zha 2")'),false);
+  assert.equal(run('usCatalog.length'),31564);
+  assert.equal(run('marketCatalog.filter(f=>f.opening).length'),9705);
+  assert.equal(run("marketCatalog.find(f=>f.id==='tt4357198').opening"),'2026-02-20');
+  assert.equal(run("usCatalog.some(f=>f.id==='tt4357198')"),false);
+  for(const query of ['How to Make a Killing','How to Make a Killing (2026)','tt4357198','https://www.imdb.com/title/tt4357198/']){
+    run("$('search').value="+JSON.stringify(query)+";update()");
+    assert.equal(run('results[0]?.id'),'tt4357198',query);
+  }
+  run("$('kind').value='calendar';$('year').value='2026';$('months').value='2';update()");
+  assert.equal(run('results[0].id'),'tt4357198');
+  assert.equal(d.querySelector('time').dateTime,'2026-02-20');
+  run("clear();update()");
+  run("$('year').value='2026';$('months').value='2';$('order').value='date';update()");
+  assert(run("results.some(f=>f.id==='tt4357198')&&results.every(f=>(f.opening||f.d).startsWith('2026-02'))"));
+  run("$('search').value='Fight Club';update()");
+  assert(d.querySelector('[data-search-world]'));click('[data-search-world]');
+  await w.requestWorld();
+  assert.equal(run('results[0]?.id'),'tt0137523');
+  assert.equal(run('scope'),'us');run("$('search').value='';update()");
+  assert.equal(run('results.length'),33195);
+  assert.equal(run("results.filter(f=>f.id==='tt4357198').length"),1);
   run("$('search').value='the';update();$('search').value='the matrix';update()");
   assert.equal(d.querySelector('.title').textContent,'The Matrix');
   const result=run('results.map(f=>f.n).join()');
@@ -33,7 +54,8 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
   await Promise.all([w.requestWorld(),w.requestWorld()]);
   assert.equal(run('byKey.size'),67267);assert.equal(run('worldwide'),true);
   assert.equal(requests.length,new Set(requests).size);
-  assert.equal(d.querySelector('#status').textContent,'67,267 films');
+  assert.equal(d.querySelector('#apply').textContent,'Show 67,267 films');
+  assert.equal(run('results.length'),67267);
   global.window={};
   for(const s of d.querySelector('#catalogFiles').content.querySelectorAll('script'))require('./'+s.getAttribute('src').split('?')[0]);
   const source=require('./merge.js')(window.FILMS,window.CATALOG,window.GENRES),actual=run('calendar');

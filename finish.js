@@ -92,8 +92,11 @@ window.catalogReady=(async()=>{
         const [american,other]=await Promise.all([loadGroup('us'),loadGroup('other')]);
         combineGroups(american,other);
       }else{
-        const american=await loadGroup('us');
-        attachCatalog(american,american,false,true);
+        // Only the extra US openings need to join the American snapshot.
+        // The worldwide packets still contain all non-US productions.
+        const [american,openings]=await Promise.all([loadGroup('us'),loadGroup('market')]);
+        const market=american.concat(openings).sort((a,b)=>byTop(a,b)||a.n-b.n);
+        attachCatalog(market,american,false,true);
       }
       return;
     }catch(error){console.warn('Using the original catalog files.',error)}

@@ -11,12 +11,16 @@ require('./catalog/american.js');
 const films=require('./merge.js')(window.FILMS,window.CATALOG,window.GENRES);
 const sorted=films.slice().sort((a,b)=>b.top-a.top||b.votes-a.votes||b.pop-a.pop);
 const us=sorted.filter(f=>window.AMERICAN_KEYS.has(f.key));
-const first=[...new Set([...sorted.slice(0,15),...us.slice(0,15)])];
+require('./catalog/openings.js');
+const dates=new Map(Object.entries(window.US_OPENINGS).flatMap(([d,ns])=>ns.map(n=>[n,d])));
+const additional=sorted.filter(f=>!window.AMERICAN_KEYS.has(f.key)&&dates.has(f.n));
+const market=sorted.filter(f=>window.AMERICAN_KEYS.has(f.key)||dates.has(f.n));
+const first=[...new Set([...sorted.slice(0,15),...us.slice(0,15),...market.slice(0,15)])].map(f=>({...f,opening:dates.get(f.n)}));
 const pack=require('./pack.cjs'),verify=process.argv.includes('--check');
-const packets={us:pack(us,'us',verify),other:pack(sorted.filter(f=>!window.AMERICAN_KEYS.has(f.key)),'other',verify)};
+const packets={us:pack(us,'us',verify),market:pack(additional,'market',verify),other:pack(sorted.filter(f=>!window.AMERICAN_KEYS.has(f.key)),'other',verify)};
 const front={
   packets,
-  critics:Object.keys(window.CRITICS).length,count:films.length,american:us.length,parts:parts.length,
+  critics:Object.keys(window.CRITICS).length,count:films.length,american:us.length,market:market.length,parts:parts.length,
   years:[...new Set(films.map(f=>f.year))].sort().reverse(),
   firstAmericanYear:us.reduce((year,f)=>f.year<year?f.year:year,"9999"),
   genres:window.GENRES,
