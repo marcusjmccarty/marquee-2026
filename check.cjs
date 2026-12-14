@@ -32,3 +32,42 @@ assert.equal(months.size,12);
 for(const file of ['app.js','style.css','index.html','mark.svg'])assert(fs.statSync(file).size);
 new (require('node:vm').Script)(fs.readFileSync('app.js','utf8'));
 console.log({listings:films.length,artwork,carryovers,upcoming,scores,full});
+
+const vm=require('node:vm');
+for(const name of ['merge.js','lists.js','app.js'])new vm.Script(fs.readFileSync(name,'utf8'));
+const page=fs.readFileSync('index.html','utf8');
+const parts=fs.readdirSync('catalog').filter(f=>/^films\d+\.js$/.test(f)).sort();
+assert.equal(parts.length,19);
+for(const file of parts){
+  assert(page.includes('src="catalog/'+file+'"'));
+  require('./catalog/'+file);
+}
+const catalog=require('./merge.js')(films,window.CATALOG,window.GENRES);
+const years=new Set(catalog.map(f=>f.year));
+const keys=new Set();
+for(const f of catalog){
+  assert(f.key&&f.t&&!keys.has(f.key),f.t);
+  keys.add(f.key);
+  assert.equal(catalog[f.n],f);
+  assert.equal(new Date(f.d+'T00:00:00Z').toISOString().slice(0,10),f.d);
+  assert(f.gross>=0&&f.pop>=0&&f.top>=0&&f.top<=10);
+  assert(!f.id||/^tt\d+$/.test(f.id));
+  assert(!f.p||/^https:\/\//.test(f.p)||/^[a-zA-Z0-9]+\.jpg$/.test(f.p),f.t);
+}
+assert.equal(catalog.length,67267);
+assert.equal(years.size,141);
+for(let year=1887;year<=2026;year++)assert(years.has(String(year)));
+for(const f of films)assert(keys.has(f.t),f.t);
+assert.equal(catalog.filter(f=>f.us).length,films.length);
+assert.equal(catalog.find(f=>f.id==='tt0167260').year,'2003');
+assert(new Set(catalog.filter(f=>f.t==='Avatar').map(f=>f.key)).size>=2);
+console.log({catalog:catalog.length,years:years.size,storageKeys:keys.size});
+require('./catalog/american.js');
+const american=window.AMERICAN_KEYS;
+assert.equal(american.size,31564);
+for(const key of american)assert(keys.has(key),key);
+assert(american.has('The Odyssey'));
+assert(american.has('tt0111161'));
+assert(!american.has(catalog.find(f=>f.t==='Ne Zha 2').key));
+new vm.Script(fs.readFileSync('navigation.js','utf8'));
+console.log({american:american.size});

@@ -1,0 +1,129 @@
+'use strict';
+// Keep each catalog, saved view and individual list independent. The session
+// copy also lets two browser tabs browse at different positions.
+const fieldIds=['year','order','months','genre','kind','gross','popular','period','rated','search','unseen','unlisted','art'];
+const navKey='marquee26-browsing-v1';
+let pages=new Map(),saveTimer,restoreId=0;
+function route(){
+  return inList()?'list:'+selectedListId:view;
+}
+function pageKey(){
+  return view==='all'?'all:'+scope:route();
+}
+function cardKey(node){
+  return node.dataset.list||calendar[node.dataset.id]?.key;
+}
+function snapshot(){
+  const fields={};
+  for(const id of fieldIds){
+    const el=$(id);
+    fields[id]=el.type==='checkbox'?el.checked:el.value;
+  }
+  const state={fields,shown:view==='lists'?0:shown,y:window.scrollY};
+  const children=$('main').querySelector('.grid,.collections')?.children;
+  if(!children?.length||state.y<=0)return state;
+  // Find the first row still visible below the sticky bar, even if the
+  // previous visit used a different column count or the list was edited.
+  const edge=$('bar').getBoundingClientRect().bottom;
+  let left=0,right=children.length;
+  while(left<right){
+    const mid=Math.floor((left+right)/2);
+    if(children[mid].getBoundingClientRect().bottom<=edge)left=mid+1;
+    else right=mid;
+  }
+  const card=children[left];
+  if(card){
+    const top=card.getBoundingClientRect().top;
+    if(top<window.innerHeight){
+      state.anchor=cardKey(card);
+      state.offset=top-edge;
+    }
+  }
+  return state;
+}
+function remember(){
+  clearTimeout(saveTimer);
+  pages.set(pageKey(),snapshot());
+  const data={view:route(),pages:[...pages],activeId};
+  try{sessionStorage.setItem(navKey,JSON.stringify(data))}catch{}
+  put('browsing-v1',data);
+}
+function scheduleSave(){
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(remember,140);
+}
+function loadFilters(state){
+  clear();
+  $('order').value='top';
+  for(const id of fieldIds){
+    const el=$(id),value=state?.fields?.[id];
+    if(el.type==='checkbox')el.checked=value===true;
+    else if(typeof value==='string'&&(el.type==='search'||[...el.options].some(o=>o.value===value)))el.value=value;
+  }
+  if(!activeList())$('unlisted').checked=false;
+}
+function scrollToState(state){
+  let y=state?.y||0;
+  if(state?.anchor){
+    const node=view==='lists'?[...document.querySelectorAll('.collection')].find(el=>cardKey(el)===state.anchor):
+      $('main').querySelector('[data-id="'+byKey.get(state.anchor)?.n+'"]');
+    if(node)y=window.scrollY+node.getBoundingClientRect().top-$('bar').getBoundingClientRect().bottom-state.offset;
+  }
+  window.scrollTo(0,Math.max(0,y));
+}
+function restorePage(){
+  const id=++restoreId;
+  const state=pages.get(pageKey());
+  loadFilters(state);
+  render(false,state);
+  scrollToState(state);
+  const y=window.scrollY;
+  if(state?.anchor&&document.fonts?.status==='loading'){
+    document.fonts.ready.then(()=>{
+      if(restoreId===id&&window.scrollY===y)scrollToState(state);
+    });
+  }
+  scheduleSave();
+}
+function recordHistory(method){
+  try{history[method]({filmView:route()},'')}catch{}
+}
+function switchView(next,listId=null,historyMove=false){
+  if(!['list','lists','watched','watch','all'].includes(next))next='all';
+  if(next==='list'&&!collections.some(l=>l.id===listId))next='lists';
+  panel(false);
+  hideToast();
+  if(view===next&&(!inList()||selectedListId===listId))return;
+  cancelAnimationFrame(scheduled);
+  remember();
+  view=next;
+  selectedListId=inList()?listId:null;
+  if(inList())activateList(listId);
+  restorePage();
+  if(!historyMove)recordHistory('pushState');
+}
+function routeParts(name){
+  return typeof name==='string'&&name.startsWith('list:')?['list',name.slice(5)]:[name,null];
+}
+function initNavigation(){
+  let data;
+  try{data=JSON.parse(sessionStorage.getItem(navKey))}catch{}
+  if(data?.activeId&&collections.some(l=>l.id===data.activeId))activateList(data.activeId,false);
+  data=data||get('browsing-v1',{});
+  if(Array.isArray(data.pages))pages=new Map(data.pages.filter(p=>Array.isArray(p)&&p.length===2));
+  const [name,id]=routeParts(history.state?.filmView||data.view);
+  if(name==='list'&&collections.some(l=>l.id===id)){
+    view=name;selectedListId=id;activateList(id);
+  }else if(['watch','watched','lists'].includes(name))view=name;
+  if('scrollRestoration' in history)history.scrollRestoration='manual';
+  recordHistory('replaceState');
+  restorePage();
+  window.addEventListener('scroll',scheduleSave,{passive:true});
+  window.addEventListener('pagehide',remember);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)remember()});
+  window.addEventListener('popstate',e=>{
+    if(!e.state?.filmView)return;
+    if($('detail').open)$('detail').close();
+    switchView(...routeParts(e.state.filmView),true);
+  });
+}
