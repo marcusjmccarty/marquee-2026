@@ -1,5 +1,5 @@
 'use strict';
-// Only keep nearby rows mounted. Ranked reviews keep a natural variable height.
+// Only keep nearby rows mounted. All personal lists keep a natural variable height.
 const gridWindows=new WeakMap();
 let gridFrame=0,liveGrid=null,layoutVersion=0;
 const canWindow=()=>typeof ResizeObserver==='function'&&typeof requestAnimationFrame==='function';
@@ -25,6 +25,7 @@ function syncCardActions(node,film){
   syncButton(actions[0],film,'save');
   syncButton(actions[1],film,'seen');
   syncButton(actions[2],film,'star');
+  if(view==='watch'||view==='watched')refreshReview(node,film);
 }
 function renderWindow(state,focusIndex=null){
   if(!state?.grid.isConnected)return;

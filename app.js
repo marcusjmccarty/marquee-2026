@@ -88,9 +88,21 @@ function scores(f,rank){
   const mode=isOrdered()?'rank':$('order').value;
   const label=mode==='gross'&&f.gross?dollars.format(f.gross):mode==='pop'&&f.pop?'#'+rank.toLocaleString('en-US')+' popular':'';
   const facts=label?'<span class="stat" title="'+(mode==='pop'?'TMDB popularity rank in this selection':'Worldwide box office')+'">'+label+'</span>':'';
+  if(view!=='all'&&f.i==null&&f.r==null&&f.m==null)return facts;
   if(!label&&f.i==null&&f.r==null&&f.m==null)return '<span class="scores muted">'+esc(f.runtime||f.genre?.split(',')[0]||'')+'</span>';
 
   return facts+'<span class="scores">'+Object.keys(expanded).filter(k=>f[k]!=null).map(k=>'<span aria-label="'+expanded[k]+' '+format(f,k)+'" title="'+expanded[k]+(k==='r'?' Tomatometer':'')+' · '+format(f,k)+'" class="score'+(f[k]==null?' na':'')+'">'+badge(f,k)+format(f,k)+'</span>').join('')+'</span>';
+}
+const priorityCount=()=>view==='all'?columnsAtLoad:2;
+function movieRow(f,priority,rank){
+  const date=displayedDate(f),name=esc(f.t);
+  const details=[f.soon?'Upcoming':'',f.a,f.runtime].filter(Boolean).map(esc).join(' · ');
+  const genre=f.genre?'<span class="rowGenre">'+(details?' · ':'')+esc(f.genre)+'</span>':'';
+  const open='data-open="'+f.n+'" title="'+name+' · '+fullDate(f)+'"';
+  return '<button class="open" '+open+' tabindex="-1" aria-label="Open '+name+'">'+poster(f,true,priority,true)+'</button>'+
+    '<div class="rowInfo"><h3><button class="rowTitle" '+open+'><span class="title">'+name+'</span> '+
+    '<time datetime="'+date+'">'+(f.soon||$('order').value==='date'?fullDate(f):date.slice(0,4))+'</time></button></h3>'+
+    (details||genre?'<p class="rowMeta">'+details+genre+'</p>':'')+scores(f,rank)+'</div>'+listNote(f);
 }
 function card(f,priority=false,rank=0){
   const number=orderNumber(f);
@@ -99,7 +111,8 @@ function card(f,priority=false,rank=0){
   const star='<button class="star" data-star="'+f.n+'" aria-pressed="'+starred.has(f.key)+'" aria-label="'+text+' · '+esc(f.t)+'" title="'+text+'">'+icon('star')+'</button>';
   const watched='<button class="seen" data-seen="'+f.n+'" aria-pressed="'+seen.has(f.key)+'" aria-label="'+seenText(f)+' · '+esc(f.t)+'" title="'+seenText(f)+'">'+icon('eye')+'</button>';
   const bookmark='<button class="save" data-save="'+f.n+'" aria-pressed="'+saved.has(f.key)+'" title="'+saveText(f)+'" aria-label="'+saveText(f)+' · '+esc(f.t)+'">'+icon('mark')+'</button>';
-  return '<article class="film" id="film-'+f.n+'" data-id="'+f.n+'"><button class="open" data-open="'+f.n+'" title="'+esc(f.t)+' · '+fullDate(f)+'">'+poster(f,false,priority)+'<span class="title">'+esc(f.t)+'</span>'+scores(f,rank)+'</button>'+(inList()?listNote(f):'')+handle+'<div class="actions">'+bookmark+watched+star+'</div></article>';
+  const content=view==='all'?'<button class="open" data-open="'+f.n+'" title="'+esc(f.t)+' · '+fullDate(f)+'">'+poster(f,false,priority)+'<span class="title">'+esc(f.t)+'</span>'+scores(f,rank)+'</button>':movieRow(f,priority,rank);
+  return '<article class="film" id="film-'+f.n+'" data-id="'+f.n+'">'+content+handle+'<div class="actions">'+bookmark+watched+star+'</div></article>';
 }
 // Render complete rows just ahead of the viewport. Search and sorting always
 // operate on the whole catalog, including posters that have not been loaded.
@@ -139,7 +152,7 @@ function reuseCatalogGrid(limit,format){
     else for(let i=0;i<cached.shown;i++)syncCardActions(grid.children[i],results[i]);
     meta.version=actionVersion;
   }
-  if(inList()){
+  if(view!=='all'){
     $('main').innerHTML=listHeading();
     $('main').append(grid);
   }else $('main').replaceChildren(grid);
@@ -155,7 +168,7 @@ function reuseCatalogGrid(limit,format){
 // Preserve matching posters and their decoded images as a search narrows.
 // Ranked cards carry editable notes and positions and use their own renderer.
 function patchGrid(limit,format){
-  const grid=$('main').firstElementChild,meta=gridMeta.get(grid);
+  const grid=$('main').querySelector('.grid'),meta=gridMeta.get(grid);
   if(!meta||meta.key!==pageKey()||meta.format!==format||inList()||!results.length||
      gridWindows.has(grid)||limit>firstBatch||grid.childElementCount>120)return false;
   for(const entry of recentGrids.values())if(entry.grid===grid)return false;
@@ -184,7 +197,7 @@ function patchGrid(limit,format){
   let added;
   if(missing.length){
     added=document.createElement('template');
-    added.innerHTML=missing.map(i=>card(results[i],i<columnsAtLoad,i+1)).join('');
+    added.innerHTML=missing.map(i=>card(results[i],i<priorityCount(),i+1)).join('');
   }
   let cursor=grid.firstElementChild;
   for(let i=0;i<count;i++){
@@ -205,7 +218,8 @@ function loadMore(minimum=0,batch=60,state=null){
   const grid=$('main').querySelector('.grid');
   if(!grid||shown>=results.length)return;
   const end=Math.min(results.length,Math.max(minimum,shown?shown+batch:firstBatch));
-  if(!inList()&&end>60&&canWindow()){
+  // Only the gallery has fixed row heights. Reviews grow with their text.
+  if(view==='all'&&end>60&&canWindow()){
     const prior=shown;
     if(windowGrid(grid,end,state)){
       $('more').hidden=shown===results.length;
@@ -213,7 +227,7 @@ function loadMore(minimum=0,batch=60,state=null){
     }
     shown=prior;
   }
-  grid.insertAdjacentHTML('beforeend',results.slice(shown,end).map((f,i)=>card(f,shown===0&&i<columnsAtLoad&&window.scrollY<80,shown+i+1)).join(''));
+  grid.insertAdjacentHTML('beforeend',results.slice(shown,end).map((f,i)=>card(f,shown===0&&i<priorityCount()&&window.scrollY<80,shown+i+1)).join(''));
   shown=end;
   $('more').hidden=shown===results.length;
 }
@@ -420,6 +434,8 @@ function refreshControls(year,sort,filterCount){
 }
 function render(keepPosition=false,state=null){
   if(keepPosition)state=snapshot();
+  $('main').classList.toggle('stacked',view!=='all');
+  $('main').classList.toggle('ranked',isOrdered());
   pendingPage=null;
   scheduleSave();
   const query=$('search').value.trim();
@@ -436,7 +452,6 @@ function render(keepPosition=false,state=null){
   refreshControls(year,sort,filterCount);
   if(view==='lists'){
     results=[];shown=0;
-    $('main').classList.remove('ranked');
     listHome(search);
     $('apply').textContent='Browse films';
     if(complete&&!worldwide&&collections.some(l=>l.items.slice(0,3).some(i=>!byKey.has(i.key))))requestWorld();
@@ -551,13 +566,12 @@ function render(keepPosition=false,state=null){
   let limit=state?.y?state.shown||0:0;
   if(state?.anchor)limit=Math.max(limit,results.indexOf(byKey.get(state.anchor))+1);
   shown=0;
-  $('main').classList.toggle('ranked',isOrdered());
   const format=gridFormat();
   if(reuseCatalogGrid(limit,format)||patchGrid(limit,format)){
     if(keepPosition)scrollToState(state);
     return;
   }
-  $('main').innerHTML=(inList()?listHeading():'')+(results.length?'<div class="grid"></div>':emptyMessage());
+  $('main').innerHTML=(view!=='all'?listHeading():'')+(results.length?'<div class="grid"></div>':emptyMessage());
   $('more').hidden=true;
   if(results.length){
     gridMeta.set($('main').querySelector('.grid'),{key:pageKey(),format,list:currentList(),version:actionVersion});
@@ -696,12 +710,8 @@ function openFilm(n){
  const detail=[f.a,f.runtime].filter(Boolean).map(esc).join(' · ');
  const tag=useUSDates()&&f.opening?'US theatrical opening':{Wide:'Wide release',Limited:'Limited release',Event:'Special engagement',Reissue:'Reissue',Carryover:'Played in 2026'}[f.k]||'';
  const reviews=filmReviews(f);
- show('<div class="details">'+poster(f,true)+'<div class="desc"><div class="eyebrow">'+(displayedDate(f)>'2026-12-13'?'Upcoming · ':'')+fullDate(f)+'</div><h2 id="dt">'+esc(f.t)+'</h2>'+reviews.jump+(tag?'<p>'+tag+'</p>':'')+(detail?'<p>'+detail+'</p>':'')+(f.genre?'<p>'+esc(f.genre)+'</p>':'')+(f.gross?'<p>Worldwide gross · '+dollars.format(f.gross)+'</p>':'')+'<div class="ratings">'+ratings+'</div><button class="secondary" data-save="'+n+'">'+icon('mark')+saveText(f)+'</button><button class="secondary" data-seen="'+n+'">'+icon('eye')+seenText(f)+'</button><button class="primary" data-star="'+n+'">'+icon('star')+esc(starText(f))+'</button>'+reviews.action+'</div></div>'+reviews.sections);
+ show('<div class="details">'+poster(f,true)+'<div class="desc"><div class="eyebrow">'+(displayedDate(f)>'2026-12-13'?'Upcoming · ':'')+fullDate(f)+'</div><h2 id="dt">'+esc(f.t)+'</h2>'+(tag?'<p>'+tag+'</p>':'')+(detail?'<p>'+detail+'</p>':'')+(f.genre?'<p>'+esc(f.genre)+'</p>':'')+(f.gross?'<p>Worldwide gross · '+dollars.format(f.gross)+'</p>':'')+'<div class="ratings">'+ratings+'</div><button class="secondary" data-save="'+n+'">'+icon('mark')+saveText(f)+'</button><button class="secondary" data-seen="'+n+'">'+icon('eye')+seenText(f)+'</button><button class="primary" data-star="'+n+'">'+icon('star')+esc(starText(f))+'</button>'+reviews.action+'</div></div>'+reviews.sections);
  if(reviews.sections){
-   $('jumpReviews').onclick=()=>{
-     $('reviewTitle').focus({preventScroll:true});
-     $('reviewTitle').scrollIntoView({block:'start'});
-   };
    $('inside').querySelector('.doneReading').onclick=()=>$('detail').close();
  }
  if(preview){const art=$('inside').querySelector('.art');art.style.backgroundImage='url('+JSON.stringify(preview)+')';art.style.backgroundSize='cover'}
@@ -709,7 +719,7 @@ function openFilm(n){
 function about(){
  const link=(url,t)=>'<a href="'+url+'" rel="noopener noreferrer" target="_blank">'+t+'</a>';
  show('<div class="copy"><h2 id="dt">About the films</h2>'+
-   '<p>Tap the eye to mark a film watched or the bookmark to save it for later. Tap Watchlist or Watched to filter the grid. Tap again to turn it off. The year label clears search and filters. Poster stars save to the named list in the banner. Tap its name to see the ranking or use the arrow to switch lists. Drag films or tap a yellow number to change their order. Choose Rate &amp; review for a score in half-star steps. Open a poster to see your reviews or choose Read review in a ranking to read one in full. Lists are stored in this browser. Use Import / Export in the list menu to paste a public link, share a ranking or save a full backup.</p>'+
+   '<p>Tap the eye to mark a film watched or the bookmark to save it for later. Tap Watchlist or Watched for a list of saved films. Tap again to turn it off. The year label clears search and filters. Poster stars save to the named list in the banner. Tap its name to see the ranking or use the arrow to switch lists. Drag films or tap a yellow number to change their order. Choose Rate &amp; review for a score in half-star steps. Reviews appear in full alongside each film in your lists. Open a poster to see all your reviews for that film. Lists are stored in this browser. Use Import / Export in the list menu to paste a public link, share a ranking or save a full backup.</p>'+
    '<h3>How the lists work</h3>'+
    '<p>Top rated uses IMDb scores with a starting weight of 25,000 votes at 6.5. That limits the effect of small samples. Top 250 applies the same calculation to the films matching your filters. This is an independent ranking.</p>'+
    '<p>Most popular uses TMDB’s December 13, 2026 popularity snapshot. Box office uses reported worldwide grosses in US dollars, without inflation adjustments. Films without figures appear last. Open a poster for the full date and scores.</p>'+
@@ -924,9 +934,8 @@ document.addEventListener('click',e=>{
   if('exportList' in data)openTransfers('','export');
   if('formats' in data){$('kind').value='';update()}
   if('list' in data)openList(data.list);
-  if('readReview' in data)readReview(+data.readReview);
   if('toList' in data)reviewFilm(+data.toList,false,data.reviewList);
-  if('review' in data)reviewFilm(+data.review,true);
+  if('review' in data)reviewFilm(+data.review,true,data.reviewList);
   if('addMovies' in data)browseForList();
   if('star' in data)toggleStar(+data.star);
   if('position' in data)editPosition(+data.position);

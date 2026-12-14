@@ -188,8 +188,6 @@ main{min-height:calc(100vh - 160px);padding-block:clamp(15px,1.5vw,24px) 36px}
 .position{top:9px;background:var(--pop);border:none;color:#101010;font-weight:950;font-size:1.65rem;letter-spacing:-.05em;padding:6px 11px 6px 7px;gap:4px;touch-action:none;cursor:grab;min-height:42px;user-select:none;-webkit-user-select:none}
 .position svg{width:14px;height:19px;opacity:.65}
 .ranked .art{cursor:grab}
-.ranked .stamp,.ghost .stamp{top:auto;bottom:9px}
-.ranked .flag,.ghost .flag{bottom:42px}
 .ranked article{user-select:none;-webkit-user-select:none}
 .ranked .moving{opacity:.32}
 .ranked .target .art{outline:3px solid var(--pop);outline-offset:4px}
@@ -344,67 +342,84 @@ dialog:has(#change){width:min(368px,91vw)}
 .listHead{display:flex;align-items:center;gap:16px;margin-bottom:24px}
 .listHead h2{flex:1;min-width:0;overflow-wrap:anywhere;letter-spacing:-.035em;line-height:1.2}
 .listHead .primary,.listHead .addTo{background:var(--pop);color:#151515;width:auto;margin:0;padding:9px 15px}
-.collections{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(325px,100%),1fr));gap:14px}
-.collection{text-align:left;gap:18px;padding:15px;min-width:0;background:#1a1a1c;border:1px solid #ffffff12;border-radius:10px}
-.collection:hover{background:#212123;border-color:#ffffff25}
+.collections{display:flex;flex-direction:column}
+.collection{text-align:left;gap:20px;padding:14px 10px;min-width:0;border-top:1px solid var(--edge)}
+.collection:hover{background:#ffffff05}
 .collection:hover .listInfo strong{color:var(--pop)}
 .collection .listInfo strong{font-size:1.08rem;letter-spacing:-.018em}
 .collection .listInfo small{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.83rem;margin-top:7px}
 .collection small b{display:inline-flex;align-items:center;gap:4px;font-weight:600;line-height:1.1}
 .collection small svg{width:14px;height:14px;fill:currentColor}
-.covers{display:flex;align-items:center;isolation:isolate;min-height:96px;flex:none}
+.covers{display:flex;align-items:center;isolation:isolate;min-height:96px;width:96px;flex:none}
 .covers .art,.covers .blankCover{width:64px;border-radius:5px;box-shadow:2px 0 8px #0009;z-index:3}
 .covers .art:nth-child(2){margin-left:-42px;width:59px;z-index:2}
 .covers .art:nth-child(3){margin-left:-39px;width:54px;z-index:1}
 .blankCover{display:grid;place-items:center;background:#303034;color:#c3c3c9;aspect-ratio:2/3}
 .collection>svg{width:16px;height:16px;margin-left:auto;transform:rotate(-90deg);color:var(--sub)}
 @media(max-width:365px){.collection{gap:11px;padding:11px}.covers .art:nth-child(3){display:none}}
-.review{display:block;width:100%;margin-top:12px;text-align:left;border-top:1px solid var(--edge)}
-.reviewLine{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;min-height:44px}
+.stacked{max-width:960px}
+.stacked .grid{display:block}
+.stacked .film{
+  display:grid;grid-template-columns:112px minmax(0,1fr) auto;
+  grid-template-areas:"poster info actions" "poster note note";
+  grid-template-rows:auto 1fr;align-items:start;column-gap:22px;
+  padding-block:22px;border-top:1px solid var(--edge)
+}
+.stacked .open{grid-area:poster}
+.stacked .art{container-type:inline-size}
+.stacked .fallback small{font-size:.65rem}
+.rowInfo{grid-area:info;min-width:0;overflow-wrap:anywhere}
+.rowTitle{display:block;text-align:left;max-width:100%;font-size:1.4rem;line-height:1.22}
+.rowTitle .title{display:inline;padding:0;white-space:normal;overflow:visible;font-size:inherit;letter-spacing:-.03em}
+.rowTitle:hover .title{color:var(--pop)}
+.rowTitle time{margin-left:4px;color:var(--sub);font-size:1rem;font-weight:500;white-space:nowrap}
+.rowMeta{font-size:.94rem;color:#c0bfc6;line-height:1.5;margin-top:5px}
+.stacked .scores{flex-wrap:wrap;height:auto;gap:8px 15px;margin-top:10px;font-size:.91rem}
+.stacked .stat{margin:8px 0 0}
+.stacked .actions{grid-area:actions;position:static;flex-direction:row;background:transparent;margin:-5px -7px 0 0}
+.stacked .actions button{width:40px;height:40px;border-radius:50%}
+.stacked .actions button[aria-pressed=false]{color:#b6b6be}
+.stacked .actions button:hover{color:var(--pop);background:#ffffff0d}
+.ranked .film{padding-left:72px}
+.ranked .position{top:19px;left:0;min-width:52px;padding:4px 0;gap:5px;background:none;color:var(--pop);font-weight:760;font-size:1.4rem;font-variant-numeric:tabular-nums}
+.ranked .position svg{width:11px;color:var(--sub)}
+.ranked .position:hover{background:#ffffff0d}
+.review{grid-area:note;min-width:0;margin-top:6px}
+.reviewLine{display:flex;align-items:center;gap:4px 14px;flex-wrap:wrap;min-height:42px}
 .reviewLine svg{width:16px;height:16px}
-.reviewScore{display:inline-flex;align-items:center;color:var(--pop);font-size:1rem;line-height:1.4;font-variant-numeric:tabular-nums}
+.reviewScore{display:inline-flex;align-items:center;color:var(--pop);font-size:1.05rem;line-height:1.4;font-variant-numeric:tabular-nums}
 .reviewScore svg{fill:currentColor;margin-right:5px}
 .reviewScore small{font-size:.82rem;font-weight:550;color:#c5c5cc}
-.reviewAction{color:#d7d7dd;font-size:.9rem}
-.reviewScore+.reviewAction{margin-left:auto}
-.review[data-read-review] .reviewAction,.review:hover .reviewAction,.editReview,.doneReading{color:var(--pop)}
-.review:hover .reviewAction,.editReview:hover,.doneReading:hover{text-decoration:underline;text-underline-offset:4px}
-.reviewExcerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere;font-size:1rem;line-height:1.5;font-weight:450;text-align:start;color:#ededf0}
-/* Only the poster grid uses an excerpt. The film and reader share the full text. */
+.reviewList{flex:1;min-width:min(6rem,100%);overflow-wrap:anywhere;color:#d2d2d9;font-size:.94rem;font-weight:550}
+.editReview,.doneReading{min-height:42px}
+.editReview{color:#bebec6;font-weight:560}
+.editReview:only-child,.doneReading{color:var(--pop)}
+.editReview:hover,.doneReading:hover{text-decoration:underline;text-underline-offset:4px}
+.doneReading{display:flex;margin:20px auto 0;padding-inline:24px}
+.reviewText,#reviewForm textarea{font-size:1.1rem;line-height:1.65;font-weight:420;color:var(--bright);white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
+.reviewText{max-width:72ch;text-align:start;user-select:text;-webkit-user-select:text}
+.reviewSection+.reviewSection{margin-top:17px;border-top:1px solid var(--edge);padding-top:9px}
 .filmReviews{margin:0 26px;padding:22px 0 16px;border-top:1px solid #ffffff25}
 .filmReviews h3{font-size:1.28rem;letter-spacing:-.025em}
-#jumpReviews{color:var(--pop);min-height:40px;margin-top:-6px;text-decoration:underline;text-underline-offset:4px}
-#reviewTitle{scroll-margin-top:22px}
-.filmReviews .reviewSection+.reviewSection{padding-top:14px;border-top:1px solid #ffffff25;margin-top:24px}
-.reviewList{flex:1;min-width:min(6rem,100%);overflow-wrap:anywhere;color:#d2d2d9;font-size:.94rem;font-weight:550}
-.editReview,.doneReading{min-height:44px}
-.editReview{margin-left:auto}
-.doneReading{display:flex;margin:20px auto 0;padding-inline:24px}
-.reviewText,#reviewForm textarea{font-size:1.1rem;line-height:1.68;font-weight:420;color:var(--bright);white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
-.reviewText{padding-top:6px;user-select:text;-webkit-user-select:text}
-.reviewReader{--inset:clamp(18px,4vw,32px);display:flex;flex-direction:column;max-height:calc(90dvh - 2px)}
-.reviewHeading{display:flex;align-items:center;gap:16px;padding:var(--inset) 58px 10px var(--inset)}
-.reviewHeading .art{width:54px;flex:none;container-type:inline-size}
-.reviewHeading .eyebrow{margin:0 0 4px}
-.reviewHeading h2{font-size:clamp(1.3rem,4.2vw,1.7rem);letter-spacing:-.035em;overflow-wrap:anywhere;line-height:1.15}
-.reviewReader .reviewSection{display:flex;flex-direction:column;min-height:0}
-.reviewReader .reviewLine{margin:0 var(--inset);padding-bottom:6px;border-bottom:1px solid #ffffff25;flex:none}
-.reviewReader .reviewText{overflow:auto;padding:20px var(--inset) 28px;min-height:min(8rem,36dvh);outline-offset:-3px}
-.reviewReader .reviewText:focus-visible{outline:2px solid #ffffff58}
-@media(max-height:480px){
-  .reviewReader{max-height:none}
-  .reviewReader .reviewText{overflow:visible}
-}
-@media(max-width:540px){
+@media(max-width:700px){
+  .stacked .film{
+    grid-template-columns:clamp(76px,23vw,98px) minmax(0,1fr);column-gap:14px;
+    grid-template-areas:"poster info" "poster actions" "note note";
+    grid-template-rows:auto 1fr auto;padding:16px 0
+  }
+  .stacked .actions{margin:4px 0 0 -9px;align-self:end}
+  .stacked .actions button{width:42px}
+  .ranked .position{top:12px;left:-4px;min-width:42px;min-height:35px;padding:4px 8px 4px 5px;background:var(--pop);color:#101011;font-size:1.15rem;gap:3px;box-shadow:0 2px 6px #0005}
+  .ranked .position:hover{background:#ffea81}
+  .ranked .position svg{width:9px;color:inherit}
+  .rowTitle{font-size:1.16rem}
+  .rowTitle time{font-size:.92rem;margin-left:2px}
+  .rowMeta{font-size:.87rem;margin-top:4px}
+  .rowGenre{display:none}
+  .stacked .scores{font-size:.85rem;gap:7px 11px;margin-top:8px}
   .filmReviews{margin:0 18px}
-  .reviewHeading{gap:12px}
-  .reviewHeading .art{width:42px}
-  .reviewLine{column-gap:7px}
+  .reviewLine{column-gap:11px}
   .reviewText,#reviewForm textarea{font-size:1.0625rem}
-}
-@container(max-width:183px){
-  .review .reviewLine{gap:2px 6px;padding-block:6px}
-  .reviewScore+.reviewAction{margin-left:0}
 }
 dialog:has(.entry){width:min(500px,94vw)}
 dialog:has(#reviewForm){width:min(670px,94vw)}

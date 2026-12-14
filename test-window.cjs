@@ -95,5 +95,15 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
  run("$('search').value='how to make a killing';update()");
  assert(!d.querySelector('.grid.windowed'));
  assert(run("results.some(f=>f.id==='tt4357198')"));
- console.log('Virtual grid bounds, watched controls, exact scroll restoration, column changes and search OK');
+ d.querySelector('#all').click();
+ run("seen=new Set(results.slice(0,110).map(f=>f.key))");
+ d.querySelector('#watched').click();run('loadMore(110)');
+ assert(d.querySelector('#main.stacked .rowInfo'));
+ assert.equal(d.querySelectorAll('.film').length,110);
+ assert.match(d.querySelector('.film img').src,/\/w154\//);
+ assert(d.querySelectorAll('.film img[loading=eager]').length<=2);
+ assert(!d.querySelector('.grid.windowed'));
+ d.querySelector('#all').click();
+ assert(!d.querySelector('#main.stacked'));
+ console.log('Variable-height personal lists, virtual grid bounds, watched controls, exact scroll restoration, column changes and search OK');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>w.close());

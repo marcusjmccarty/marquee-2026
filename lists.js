@@ -1,7 +1,7 @@
 'use strict';
 // A visible ranking and the destination of poster stars always agree.
 let collections=[],selectedListId=null,activeId=null;
-let entries=new Map(),starred=new Map(),actionVersion=0;
+let entries=new Map(),starred=new Map(),actionVersion=0,reviewVersion=0;
 // List writes replace the items array. Keep a single lookup for poster
 // stars, reviews, and rank numbers for as long as that array is in use.
 const listIndexes=new WeakMap();
@@ -49,6 +49,7 @@ function syncListLabel(){
   $('listToggle').title='Switch or manage lists';
 }
 function readCollections(){
+  reviewVersion++;
   const lists=get('lists',[]);
   collections=Array.isArray(lists)?lists.filter(l=>l&&typeof l.name==='string'&&Array.isArray(l.items)):[];
   // Preserve old picks in order as one editable list. Leave the old data
@@ -223,6 +224,7 @@ function removeItem(l,f){
   if($('detail').open)$('detail').close();
   if(inList()||$('unlisted').checked)render(true);
   else refreshCard(f,'star');
+  if(!inList()&&(l.items[index].review||l.items[index].rating))refreshReview($('film-'+f.n),f);
   tell('Removed from '+l.name,'Undo',()=>{
     const updated=collections.find(x=>x.id===l.id);
     if(!updated||updated.items.some(i=>i.key===f.key))return;
@@ -241,6 +243,7 @@ function writeLists(next){
     return false;
   }
   collections=next;
+  reviewVersion++;
   activateList(activeId,false);
   return true;
 }
@@ -267,39 +270,40 @@ function listHome(query){
   $('status').textContent=matches.length+(matches.length===1?' list':' lists');
 }
 function listHeading(){
+  if(!inList())return '<div class="listHead"><h2>'+(view==='watch'?'Watchlist':'Watched')+'</h2></div>';
   const l=currentList();
   return '<div class="listHead"><button class="muted" data-view="lists">'+icon('listIcon')+'All lists</button><h2>'+esc(l.name)+'</h2><button class="tool addTo" data-add-movies>'+icon('plus')+'Add films</button><button class="reset" data-export-list>Export</button><button class="reset" data-edit-list>Edit list</button></div>';
 }
 function reviewScore(item){
   return item.rating?'<b class="reviewScore" aria-label="My rating: '+item.rating+' out of 10">'+icon('star')+item.rating+'<small>/10</small></b>':'';
 }
+// Rankings show just the entry for that list. Saved views collect all of a
+// film's entries and label each one so an edit goes to the right list.
+function reviewSection(f,list,item,ranked=false){
+  const written=!!item?.review?.trim();
+  const action=written?'Edit review':item?.rating?'Write review':'Rate &amp; review';
+  const label=list&&!ranked?'<span class="reviewList">'+esc(list.name)+'</span>':'';
+  const target=list?' data-review-list="'+esc(list.id)+'"':'';
+  return '<section class="reviewSection"><div class="reviewLine">'+(item?reviewScore(item):'')+label+
+    '<button class="editReview" data-review="'+f.n+'"'+target+' aria-haspopup="dialog" aria-label="'+action+' for '+esc(f.t)+(label?' in '+esc(list.name):'')+'">'+action+'</button></div>'+
+    (written?'<div class="reviewText" dir="auto">'+esc(item.review)+'</div>':'')+'</section>';
+}
 function listNote(f){
-  const item=entries.get(f.key);
-  if(!item)return '';
-  const written=!!item.review?.trim();
-  const action=written?'Read review':item.rating?'Write review':'Rate & review';
-  const label=action+' for '+f.t+(item.rating?', rated '+item.rating+' out of 10':'');
-  // Bound the preview even when importing book-length notes into a large ranking.
-  const excerpt=written?item.review.slice(0,240).trim().replace(/\s+/g,' '):'';
-  return '<button class="review" '+(written?'data-read-review':'data-review')+'="'+f.n+'" aria-haspopup="dialog" aria-label="'+esc(label)+'">'+
-    '<span class="reviewLine">'+(reviewScore(item)||(!written?icon('plus'):''))+'<span class="reviewAction">'+esc(action)+'</span></span>'+
-    (written?'<span class="reviewExcerpt" dir="auto">'+esc(excerpt)+'</span>':'')+'</button>';
+  if(inList())return '<div class="review">'+reviewSection(f,currentList(),entries.get(f.key),true)+'</div>';
+  let notes='';
+  for(const list of collections){
+    const item=indexList(list).get(f.key);
+    if(item?.rating||item?.review?.trim())notes+=reviewSection(f,list,item);
+  }
+  return '<div class="review" data-version="'+reviewVersion+'">'+(notes||reviewSection(f))+'</div>';
 }
-// The ranked card opens just its own review. Film details also show reviews
-// from other lists, with each edit action bound to the corresponding list.
-function reviewSection(f,list,item,reader=false){
-  return '<section class="reviewSection" aria-label="My review in '+esc(list.name)+'">'+
-    '<div class="reviewLine">'+reviewScore(item)+'<span class="reviewList">'+esc(list.name)+'</span>'+
-    '<button class="editReview" data-to-list="'+f.n+'" data-review-list="'+esc(list.id)+'">Edit review</button></div>'+
-    '<div class="reviewText" dir="auto"'+(reader?' tabindex="0" role="region" aria-label="Review text"':'')+'>'+esc(item.review)+'</div></section>';
-}
-function readReview(n){
-  const f=calendar[n],list=currentList(),item=entries.get(f.key);
-  if(!list||!item?.review)return;
-  show('<div class="reviewReader"><div class="reviewHeading">'+poster(f,true,false,true)+
-    '<div><div class="eyebrow">My review · '+esc(f.year)+'</div><h2 id="dt">'+esc(f.t)+'</h2></div></div>'+
-    reviewSection(f,list,item,true)+'</div>');
-  $('inside').querySelector('.reviewText').focus({preventScroll:true});
+function refreshReview(card,f){
+  if(view==='all'||!card)return;
+  const note=card.querySelector('.review');
+  if(!note||note.dataset.version===String(reviewVersion))return;
+  const focused=note.contains(document.activeElement);
+  note.outerHTML=listNote(f);
+  if(focused)card.querySelector('.editReview').focus({preventScroll:true});
 }
 function filmReviews(f){
   const reviews=[];
@@ -313,11 +317,10 @@ function filmReviews(f){
       reviews.unshift(section);
     }else reviews.push(section);
   }
-  const sections=reviews.length?'<div class="filmReviews"><h3 id="reviewTitle" tabindex="-1">'+(reviews.length>1?'My reviews':'My review')+'</h3>'+reviews.join('')+
+  const sections=reviews.length?'<div class="filmReviews"><h3>'+(reviews.length>1?'My reviews':'My review')+'</h3>'+reviews.join('')+
     '<button class="doneReading">Done</button></div>':'';
-  const jump=reviews.length?'<button id="jumpReviews">'+(reviews.length>1?'Read my reviews ('+reviews.length+')':'Read my review')+'</button>':'';
   const action=hasCurrent?'':'<button class="secondary" data-to-list="'+f.n+'">'+icon('listIcon')+'Rate &amp; review</button>';
-  return {action,jump,sections};
+  return {action,sections};
 }
 function openList(id){
   switchView('list',id);
@@ -432,7 +435,7 @@ function reviewFilm(n,direct=false,listId){
   }
   $('chooseList').onchange=loadEntry;
   loadEntry();
-  if(direct)$('stars').focus({preventScroll:true});
+  if(direct&&target)($('notes').value?$('notes'):$('stars')).focus({preventScroll:true});
   $('reviewForm').onsubmit=e=>{
     e.preventDefault();
     const name=$('listName').value.trim();
@@ -458,12 +461,8 @@ function reviewFilm(n,direct=false,listId){
     // or order. Keep every poster and the user's position in the ranking.
     if(sameList){
       entries=starred;
-      const card=$('film-'+n),note=card?.querySelector('.review');
-      if(note){
-        const focused=note===document.activeElement;
-        note.outerHTML=listNote(f);
-        if(focused)card.querySelector('.review').focus({preventScroll:true});
-      }
+      const card=$('film-'+n);
+      refreshReview(card,f);
       const meta=gridMeta.get(card?.parentElement);
       if(meta)meta.list=currentList();
       scheduleSave();
@@ -471,6 +470,7 @@ function reviewFilm(n,direct=false,listId){
       if(previousTarget!==l.id)setTarget(l.id);
       else if($('unlisted').checked&&index<0)render(true);
       else refreshCard(f,'star');
+      refreshReview($('film-'+n),f);
     }else if(l.id===selectedListId)render(true);
     tell('Saved to '+l.name,'View list',()=>openList(l.id));
   };
