@@ -112,20 +112,23 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
  assert.equal(d.querySelector('#film-'+id).getBoundingClientRect().top,60);
  d.querySelector('[data-layout=tile]').click();assert(!d.querySelector('#main.stacked'));
  assert.equal(d.querySelector('#film-'+id),retainedTile);
+ assert.equal(retainedTile.querySelector('.tileRating').textContent,'8/10');
  assert.equal(d.querySelector('#film-'+id).getBoundingClientRect().top,60);
  run("$('search').value='how to make a killing';update()");
  assert(!d.querySelector('.grid.windowed'));
  assert(run("results.some(f=>f.id==='tt4357198')"));
  d.querySelector('#all').click();
  run("seen=new Set(results.slice(0,110).map(f=>f.key))");
- d.querySelector('#watched').click();run('loadMore(110)');
+ d.querySelector('#watched').click();assert(!d.querySelector('#main.stacked'));
+ d.querySelector('[data-layout=line]').click();run('loadMore(110)');
  assert(d.querySelector('#main.stacked .rowInfo'));
  assert.equal(d.querySelectorAll('.film').length,110);
  assert.match(d.querySelector('.film img').src,/\/w154\//);
  assert(d.querySelectorAll('.film img[loading=eager]').length<=2);
  assert(!d.querySelector('.grid.windowed'));
  d.querySelector('#all').click();
- assert(!d.querySelector('#main.stacked'));
+ assert(d.querySelector('#main.stacked'));
+ d.querySelector('[data-layout=tile]').click();
  // Cross the windowing threshold in place after several automatic loads.
  run("recentGrids.clear();window.scrollTo(0,0);render()");
  d.querySelector('[data-layout=line]').click();

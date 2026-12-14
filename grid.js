@@ -59,7 +59,7 @@ function syncCardActions(node,film){
   syncButton(actions[0],film,'save');
   syncButton(actions[1],film,'seen');
   syncButton(actions[2],film,'star');
-  if(stacked&&!inList())refreshReview(node,film);
+  if(!inList())refreshReview(node,film);
 }
 function renderWindow(state,focusIndex=null){
   if(!state?.grid.isConnected)return;

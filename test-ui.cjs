@@ -63,7 +63,7 @@ assert.deepEqual(qq('.film:first-child .actions>button').map(b=>b.className),['s
 function starNamed(name){if(!titles().includes(name))act('#more button');const i=titles().indexOf(name);assert(i>=0,name);act('.film:nth-child('+(i+1)+') .star')}
 starNamed('The Odyssey');act('#toast button');act('[data-add-movies]');assert.equal(pressed('#all'),'true');assert(!q('#detail').open);
 starNamed('Project Hail Mary');act('#toast button');assert.deepEqual(titles(),['The Odyssey','Project Hail Mary']);assert.equal(q('.position').textContent,'1');
-assert(q('#main.stacked.ranked .rowTitle'));act('#main .editReview');assert.equal(qq('#stars>span').length,10);const rate=key=>q('#stars').dispatchEvent(new w.KeyboardEvent('keydown',{key}));
+assert(q('#main.ranked:not(.stacked)'));act('[data-layout=line]');assert(q('#main.stacked.ranked .rowTitle'));act('#main .editReview');assert.equal(qq('#stars>span').length,10);const rate=key=>q('#stars').dispatchEvent(new w.KeyboardEvent('keydown',{key}));
 rate('End');rate('ArrowLeft');assert.equal(q('#rating').value,'9.5');act('#clearRating');assert.equal(q('#rating').value,'0');
 q('#stars').getBoundingClientRect=()=>({left:20,width:400});
 for(let i=1;i<=20;i++){
@@ -82,14 +82,17 @@ assert.equal(q('#main .reviewText').textContent,longReview);assert(!q('#main .re
 assert(!q('#main button .reviewText'));act('#main .editReview');
 assert.equal(q('#notes').value,longReview);assert.equal(q('#rating').value,'9.5');act('#close');
 act('[data-layout=tile]');assert(q('#main.ranked:not(.stacked) .position'));assert(!q('#main .reviewText'));
+assert.equal(q('#main .tileRating').textContent,'9.5/10');assert(q('#main .film .scores'));
 act('.film .open');assert.equal(q('#inside .reviewText').textContent,longReview);act('#close');
 act('[data-layout=line]');assert.equal(q('#main .reviewText').textContent,longReview);
-const restoredPoster=q('.film .art');
 act('.film:nth-child(2) .editReview');q('#notes').value='A review without a rating.';act('#saveEntry');
 assert(!q('.film:nth-child(2) .reviewScore'));assert.equal(q('.film:nth-child(2) .reviewText').textContent,'A review without a rating.');act('.film:nth-child(2) .editReview');
 q('#notes').value='';rate('End');act('#saveEntry');act('.film:nth-child(2) .editReview');
 assert.equal(q('#rating').value,'10');assert.equal(q('#notes').value,'');act('#close');
-act('.film:nth-child(2) .position');q('#place').value='1';act('#change .primary');assert.equal(titles()[0],'Project Hail Mary');assert(q('.film:nth-child(2) .review').textContent.includes('Loved this!'));
+act('[data-layout=tile]');assert.equal(q('.film:nth-child(2) .tileRating').textContent,'10/10');
+act('.film:nth-child(2) .open');assert.equal(q('#inside .reviewScore').textContent,'10/10');act('#close');
+act('[data-layout=line]');
+const restoredPoster=q('.film .art');act('.film:nth-child(2) .position');q('#place').value='1';act('#change .primary');assert.equal(titles()[0],'Project Hail Mary');assert(q('.film:nth-child(2) .review').textContent.includes('Loved this!'));
 assert.equal(q('.film:nth-child(2) .art'),restoredPoster);
 assert.equal(q('.film:nth-child(2) .position').textContent,'2');
 assert.match(q('.position').getAttribute('aria-label'),/Project Hail Mary, currently 1/);

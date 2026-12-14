@@ -198,7 +198,11 @@ function setTarget(id){
   if(view==='lists'||$('unlisted').checked)return render(true);
   $('unlisted').parentElement.hidden=!activeList();
   $('unlisted').parentElement.title=activeList()?.name||'';
-  for(const button of $('main').querySelectorAll('[data-star]'))syncButton(button,calendar[button.dataset.star],'star');
+  for(const button of $('main').querySelectorAll('[data-star]')){
+    const f=calendar[button.dataset.star];
+    syncButton(button,f,'star');
+    if(!stacked)syncTileRating(button.parentElement.parentElement,f);
+  }
   scheduleSave();
 }
 function toggleStar(n){
@@ -275,8 +279,44 @@ function listHeading(){
   const l=currentList();
   return '<div class="listHead"><button class="muted" data-view="lists">'+icon('listIcon')+'All lists</button><h2>'+esc(l.name)+'</h2><button class="tool addTo" data-add-movies>'+icon('plus')+'Add films</button><button class="reset" data-export-list>Export</button><button class="reset" data-edit-list>Edit list</button></div>';
 }
-function reviewScore(item){
-  return item.rating?'<b class="reviewScore" aria-label="My rating: '+item.rating+' out of 10">'+icon('star')+item.rating+'<small>/10</small></b>':'';
+// Build one lookup for the movies that have notes or scores. Unrated
+// membership-only entries do not need copies for browsing the catalog.
+let indexedCollections,notesByFilm;
+const noNotes=[];
+function movieNotes(f){
+  if(indexedCollections!==collections){
+    indexedCollections=collections;
+    notesByFilm=new Map();
+    for(const list of collections)for(const item of list.items){
+      if(!item.rating&&!item.review?.trim())continue;
+      let notes=notesByFilm.get(item.key);
+      if(!notes)notesByFilm.set(item.key,notes=[]);
+      notes.push({list,item});
+    }
+  }
+  return notesByFilm.get(f.key)||noNotes;
+}
+function reviewScore(item,source=''){
+  const rating=Number(item.rating);
+  if(!(rating>0&&rating<=10))return '';
+  const label='My rating'+(source?' in '+esc(source):'')+': '+rating+' out of 10';
+  return '<b class="reviewScore'+(source?' tileRating':'')+'" aria-label="'+label+'"'+(source?' title="'+label+'"':'')+'>'+icon('star')+rating+'<small>/10</small></b>';
+}
+function tileRating(f){
+  const item=starred.get(f.key);
+  if(item?.rating)return reviewScore(item,activeList().name);
+  // A ranking displays only its own score. Elsewhere, keep a score from
+  // another list visible when the selected list has none.
+  if(inList()||collections.length<2)return '';
+  const entry=movieNotes(f).find(note=>note.item.rating);
+  return entry?reviewScore(entry.item,entry.list.name):'';
+}
+function syncTileRating(card,f){
+  const art=card.firstElementChild.firstElementChild;
+  const badge=art.querySelector('.tileRating'),next=tileRating(f);
+  if(!next)badge?.remove();
+  else if(!badge)art.insertAdjacentHTML('beforeend',next);
+  else if(badge.outerHTML!==next)badge.outerHTML=next;
 }
 // Rankings show just the entry for that list. Saved views collect all of a
 // film's entries and label each one so an edit goes to the right list.
@@ -292,14 +332,12 @@ function reviewSection(f,list,item,ranked=false){
 function listNote(f){
   if(inList())return '<div class="review">'+reviewSection(f,currentList(),entries.get(f.key),true)+'</div>';
   let notes='';
-  for(const list of collections){
-    const item=indexList(list).get(f.key);
-    if(item?.rating||item?.review?.trim())notes+=reviewSection(f,list,item);
-  }
+  for(const {list,item} of movieNotes(f))notes+=reviewSection(f,list,item);
   return '<div class="review" data-version="'+reviewVersion+'">'+(notes||reviewSection(f))+'</div>';
 }
 function refreshReview(card,f){
-  if(!stacked||!card)return;
+  if(!card)return;
+  if(!stacked)return syncTileRating(card,f);
   const note=card.querySelector('.review');
   if(!note||note.dataset.version===String(reviewVersion))return;
   const focused=note.contains(document.activeElement);
@@ -310,17 +348,17 @@ function refreshReview(card,f){
 }
 function filmReviews(f){
   const reviews=[];
-  let hasCurrent=false;
-  for(const list of collections){
-    const item=indexList(list).get(f.key);
-    if(!item?.review?.trim())continue;
+  let hasCurrent=false,hasText=false;
+  for(const {list,item} of movieNotes(f)){
+    if(item.review?.trim())hasText=true;
     const section=reviewSection(f,list,item);
     if(list.id===activeId){
       hasCurrent=true;
       reviews.unshift(section);
     }else reviews.push(section);
   }
-  const sections=reviews.length?'<div class="filmReviews"><h3>'+(reviews.length>1?'My reviews':'My review')+'</h3>'+reviews.join('')+
+  const heading=hasText?'My ratings and reviews':reviews.length>1?'My ratings':'My rating';
+  const sections=reviews.length?'<div class="filmReviews"><h3>'+heading+'</h3>'+reviews.join('')+
     '<button class="doneReading">Done</button></div>':'';
   const action=hasCurrent?'':'<button class="secondary" data-to-list="'+f.n+'">'+icon('listIcon')+'Rate &amp; review</button>';
   return {action,sections};

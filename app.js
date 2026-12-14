@@ -33,14 +33,9 @@ const readList=k=>{
 };
 let saved=new Set(readList('watch')),seen=new Set(readList('seen'));
 let view='all',stacked=false;
-const layouts={...get('layouts',{})};
-const layoutKey=()=>pageKey()+'|'+(stacked?'line':'tile');
 function syncLayout(){
-  const choice=layouts[route()];
-  stacked=view==='lists'||(choice==='tile'||choice==='line'?choice==='line':view!=='all');
   $('main').classList.toggle('stacked',stacked);
   $('main').classList.toggle('ranked',canReorder());
-  $('layouts').hidden=view==='lists';
   for(const button of $('layouts').children){
     const active=button.dataset.layout===(stacked?'line':'tile');
     if(button.getAttribute('aria-pressed')!==String(active))button.setAttribute('aria-pressed',active);
@@ -48,15 +43,21 @@ function syncLayout(){
 }
 $('layouts').onclick=e=>{
   const button=e.target.closest('[data-layout]');
-  if(!button||view==='lists'||button.getAttribute('aria-pressed')==='true')return;
+  if(!button||button.getAttribute('aria-pressed')==='true')return;
+  if(scheduled)update();
   const state=snapshot();
-  // Keep the first visible title, even if its new row is much shorter.
-  if(state.anchor)state.offset=0;
-  keepCatalogGrid(layoutKey());
-  layouts[route()]=button.dataset.layout;
-  const persisted=put('layouts',layouts);
-  render(false,state);
-  if(!pendingPage)scrollToState(state);
+  keepCatalogGrid();
+  stacked=button.dataset.layout==='line';
+  const persisted=put('layout',button.dataset.layout);
+  restoreId++;
+  syncLayout();
+  // A layout change never changes membership, sorting or the active filters.
+  // Leave the existing cover nodes in place on the list overview as well.
+  if(!pendingPage){
+    if(view!=='lists'&&results.length)paintResults(state);
+    scrollToState(state);
+  }
+  scheduleSave();
   if(innerWidth<=480)$('layouts').querySelector('[aria-pressed=false]').focus({preventScroll:true});
   if(!persisted)tell('This layout will last until you reload.');
 };
@@ -93,7 +94,7 @@ function poster(f,modal=false,priority=false,cover=false){
     (a.length?'':'<span class="fallback" aria-hidden="true"><b>'+esc(f.t)+'</b><small>No poster available</small></span>')+
     (a.length?'<img alt="" width="342" height="513" referrerpolicy="no-referrer" '+(priority?'fetchpriority="high" loading="eager" decoding="async"':modal&&!cover?'loading="eager"':'loading="lazy" decoding="async"')+' data-backup="'+esc(a.slice(1).join(' '))+'" src="'+esc(a[0])+'">':'')+
     (f.landscape?'<span class="specialTitle" aria-hidden="true">WEATHERED<small>INSIDE THE LA FIRESTORM</small></span>':'')+
-    (modal?'':stamp(f))+
+    (modal?'':stamp(f)+tileRating(f))+
     (!modal&&f.soon?'<span class="flag">Upcoming</span>':'')+'</span>';
 }
 document.addEventListener('error',e=>{
@@ -144,21 +145,26 @@ function card(f,priority=false,rank=0){
 // Render complete rows just ahead of the viewport. Search and sorting always
 // operate on the whole catalog, including posters that have not been loaded.
 let results=[],shown=0;
-// Store up to three visited grids. A windowed grid retains only the mounted
+// Keep both layouts available during menu changes. A windowed grid retains the mounted
 // rows and a bounded set of neighbors, even after a very long scroll.
 const recentGrids=new Map(),gridMeta=new WeakMap();
 function gridFormat(){
   return [stacked,$('order').value,$('year').value,useUSDates()].join('|');
 }
-function keepCatalogGrid(key=pageKey()){
+const layoutKey=()=>(plainGrid?'home:'+scope:pageKey())+'|'+(stacked?'line':'tile');
+function keepCatalogGrid(){
+  const key=layoutKey();
   const grid=$('main').querySelector('.grid'),meta=gridMeta.get(grid);
   if(!complete||!meta||shown>120&&!gridWindows.has(grid))return;
   recentGrids.delete(key);
-  recentGrids.set(key,{grid,meta,films:results,shown,version:meta.version});
-  if(recentGrids.size>3)recentGrids.delete(recentGrids.keys().next().value);
+  // Dragging a saved title mutates the live order. Keep the cached prefix
+  // independent so a second layout cannot reuse cards in the old order.
+  const films=canReorder()?results.slice(0,shown):results;
+  recentGrids.set(key,{grid,meta,films,shown,version:meta.version});
+  if(recentGrids.size>5)recentGrids.delete(recentGrids.keys().next().value);
 }
 function reuseCatalogGrid(limit,format){
-  const key=recentGrids.has(layoutKey())?layoutKey():plainGrid&&recentGrids.has('home:'+scope)?'home:'+scope:pageKey();
+  const key=layoutKey();
   const cached=recentGrids.get(key);
   if(!cached)return false;
   recentGrids.delete(key);
@@ -461,6 +467,9 @@ function refreshControls(year,sort,filterCount){
   searchHint();
   $('search').setAttribute('aria-label',view==='lists'?'Search lists':acrossAll()?'Search all countries':'Search by title or director');
 }
+// Remember one filtered order per saved view. The collection identity and
+// action version together cover reorders, imports and in-place membership edits.
+const savedSelections=new Map();
 function render(keepPosition=false,state=null){
   if(keepPosition)state=snapshot();
   syncLayout();
@@ -486,8 +495,18 @@ function render(keepPosition=false,state=null){
     if(keepPosition)scrollToState(state);
     return;
   }
+  const membership=view==='watch'?saved:view==='watched'?seen:null;
+  const selection=membership&&complete?[search,year,month,kind,period,rated,genre,minGross,popular,unlisted,unseen,sort,useUSDates(),actionVersion].join('|'):null;
+  if(selection){
+    const cached=savedSelections.get(view);
+    if(cached?.selection===selection&&cached.membership===membership){
+      results=cached.films;
+      entries=cached.positions;
+      return displaySelection(state,keepPosition);
+    }
+  }
   entries=inList()?indexList(currentList()):new Map();
-  const list=inList()?[...entries.keys()]:view==='watched'?[...seen]:view==='watch'?[...saved]:null;
+  const list=inList()?[...entries.keys()]:membership?[...membership]:null;
   const needWorld=!worldwide&&(view==='all'?(scope==='all'||acrossAll())&&complete:
     list.some(k=>!byKey.has(k)));
   // An unfiltered saved position within the starter rows can be restored now.
@@ -588,25 +607,29 @@ function render(keepPosition=false,state=null){
   }
   if(!isOrdered()&&search&&!searchId&&sort!=='pop'&&results.length>1)results=exactFirst(results,search);
   if(savedView())for(let i=0;i<results.length;i++)entries.set(results[i].key,i+1);
+  if(selection)savedSelections.set(view,{selection,membership,films:results,positions:entries});
+  displaySelection(state,keepPosition);
+}
+function displaySelection(state,keepPosition){
   const total=amount(!complete&&view==='all'?(scope==='us'?front.market:scope==='american'?front.american:front.count):results.length);
   $('status').textContent=total;
   $('apply').textContent='Show '+total;
   $('apply').title=view==='watch'?'Watchlist':view==='watched'?'Watched':inList()?currentList().name:'All films';
+  paintResults(state);
+  if(keepPosition)scrollToState(state);
+}
+function paintResults(state){
   let limit=state?.y?state.shown||0:0;
   if(state?.anchor)limit=Math.max(limit,results.indexOf(byKey.get(state.anchor))+1);
   shown=0;
   const format=gridFormat();
-  if(reuseCatalogGrid(limit,format)||patchGrid(limit,format)){
-    if(keepPosition)scrollToState(state);
-    return;
-  }
+  if(reuseCatalogGrid(limit,format)||patchGrid(limit,format))return;
   $('main').innerHTML=(view!=='all'?listHeading():'')+(results.length?'<div class="grid"></div>':emptyMessage());
   $('more').hidden=true;
   if(results.length){
     gridMeta.set($('main').querySelector('.grid'),{key:pageKey(),format,list:currentList(),version:actionVersion});
     loadMore(limit,60,state);
   }
-  if(keepPosition)scrollToState(state);
 }
 function emptyMessage(){
   if(inList()&&!currentList().items.length)return '<div class="empty"><h2>Add your first movie</h2><p>Star a film on the main grid to add it here. Then rate it or write a review.</p><button class="primary" data-add-movies>Add films</button></div>';
@@ -633,7 +656,7 @@ function update(){
   cancelSearch();
   if(plainGrid===pageKey()&&!pendingPage){
     saveUnfiltered(origin);
-    keepCatalogGrid('home:'+scope);
+    keepCatalogGrid();
   }
   restoreId++;
   hideToast();
@@ -1093,6 +1116,7 @@ function attachCatalog(films,american,full,sorted=false){
   if(sorted){preordered.add(american);preordered.add(films);preordered.add(marketCatalog)}
   chartCache.clear();
   recentGrids.clear();
+  savedSelections.clear();
   lastSearch=null;
   if(!$('panel').hidden){fillYears();syncYears()}
   if(!$('listPanel').hidden&&!$('listOptions').contains(document.activeElement)){

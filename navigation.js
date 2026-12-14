@@ -20,7 +20,7 @@ function snapshot(){
     fields[id]=el.type==='checkbox'?el.checked:el.value;
   }
   if(pendingPage)return {...pendingPage,fields};
-  const state={fields,shown:view==='lists'?0:shown,y:window.scrollY};
+  const state={fields,stacked,shown:view==='lists'?0:shown,y:window.scrollY};
   const windowed=gridWindow();
   if(windowed&&state.y>0)return {...state,...gridAnchor(windowed,state.y)};
   const children=$('main').querySelector('.grid,.collections')?.children;
@@ -50,8 +50,8 @@ function saveUnfiltered(state){
   if(plainGrid===pageKey()&&!pendingPage){
     // A filter change has already edited the form by the time this runs.
     // Save only the grid position, never the edited controls.
-    const {y,shown,anchor,offset}=state||snapshot();
-    pages.set('home:'+scope,{y,shown,anchor,offset});
+    const {y,shown,anchor,offset,stacked}=state||snapshot();
+    pages.set('home:'+scope,{y,shown,anchor,offset,stacked});
   }
 }
 function capturePage(){
@@ -93,11 +93,13 @@ function loadFilters(state){
 }
 function scrollToState(state){
   let y=state?.y||0;
+  // A deep offset within a long review may be taller than a whole tile.
+  const offset=state?.stacked!=null&&state.stacked!==stacked?0:state?.offset||0;
   if(state?.anchor){
     seekWindow(state.anchor);
     const node=view==='lists'?[...document.querySelectorAll('.collection')].find(el=>cardKey(el)===state.anchor):
       $('main').querySelector('[data-id="'+byKey.get(state.anchor)?.n+'"]');
-    if(node)y=window.scrollY+node.getBoundingClientRect().top-$('bar').getBoundingClientRect().bottom-state.offset;
+    if(node)y=window.scrollY+node.getBoundingClientRect().top-$('bar').getBoundingClientRect().bottom-offset;
   }
   window.scrollTo(0,Math.max(0,y));
   const grid=gridWindow();
@@ -105,7 +107,7 @@ function scrollToState(state){
     grid.viewport=gridAnchor(grid,window.scrollY);
     if(state?.anchor&&$('film-'+byKey.get(state.anchor)?.n)){
       grid.viewport.anchor=state.anchor;
-      grid.viewport.offset=state.offset;
+      grid.viewport.offset=offset;
     }
   }
 }
@@ -200,6 +202,15 @@ function initNavigation(){
   if(name==='list'&&collections.some(l=>l.id===id)){
     view=name;selectedListId=id;activateList(id,false);
   }else if(['watch','watched','lists'].includes(name))view=name;
+  // Migrate the last used per-page setting once. Thereafter one preference
+  // follows the reader through every page, including back and forward.
+  let layout=get('layout',null);
+  if(layout!=='line'&&layout!=='tile'){
+    const legacy=get('layouts',null);
+    layout=legacy?.[route()]??legacy?.all??(data.stacked?'line':'tile');
+    if(legacy)put('layout',layout);
+  }
+  stacked=layout==='line';
   if('scrollRestoration' in history)history.scrollRestoration='manual';
   // Previous versions only saved a single catalog position.
   const previous=pages.get('all:'+scope),f=previous?.fields;

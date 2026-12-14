@@ -10,8 +10,10 @@
       if(state.scope!==JSON.parse(localStorage.getItem('marquee26-scope')||'"us"'))return;
       if(history.state?.filmView&&history.state.filmView!==state.view)return;
       files=state.posters||[];
-      stacked=state.stacked??(state.view!=='all');
+      stacked=!!state.stacked;
     }
+    const layout=JSON.parse(localStorage.getItem('marquee26-layout'));
+    if(layout==='line'||layout==='tile')stacked=layout==='line';
   }catch{return}
   const count=stacked?2:innerWidth<=620?2:innerWidth<=760?3:innerWidth<=980?4:5;
   for(const file of files.slice(0,count)){
