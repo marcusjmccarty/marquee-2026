@@ -546,7 +546,13 @@ function decodeList(url){
     const id=parts[1];
     const key=id[0]==='k'?decodeURIComponent(atob(id.slice(1).replaceAll('-','+').replaceAll('_','/'))):
       id[0]==='m'?'tmdb:'+id.slice(1):'tt'+id;
-    return {key,title:key,rating:(parts[2]||0)/2};
+    const row={key,title:key,rating:(parts[2]||0)/2};
+    // Older calendar entries use title keys even when they have both IDs.
+    if(!byKey.has(key)){
+      if(imdbId.test(key))row.imdb=key;
+      else if(/^tmdb:\d+$/.test(key))row.tmdb=key.slice(5);
+    }
+    return row;
   });
   return {name,rows};
 }

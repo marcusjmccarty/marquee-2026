@@ -118,6 +118,11 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
   q('#importUrl').value='https://letterboxd.com/example/list/favorites/';
   await w.previewLink();assert.match(q('.sample').textContent,/The Matrix/);
   assert.equal(run('worldwide'),true);
+  const alias=w.decodeList(new URL('https://marcusjmccarty.github.io/marquee-2026/#list=Compact&films=4357198.17,m467905'));
+  const resolved=w.matchFilms(alias.rows);
+  assert.equal(resolved.items[0].key,'How to Make a Killing');
+  assert.equal(resolved.items[0].rating,8.5);
+  assert.equal(resolved.duplicates,1);
   click('#transferBack');
   reader='Title: Favorites\n[Movie](https://letterboxd.com/film/the-matrix-1999/)\n[Movie](https://letterboxd.com/film/city-hunter/)\n[Winners](https://letterboxd.com/film/winners-sinners/)\n[Next](https://letterboxd.com/example/list/favorites/page/2/)';
   q('#importUrl').value='https://letterboxd.com/example/list/favorites/';
