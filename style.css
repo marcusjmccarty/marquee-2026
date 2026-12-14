@@ -434,3 +434,9 @@ dialog:has(.entry){width:min(500px,94vw)}
 #imdbRows a{color:white}
 #imdbRows a:visited{color:#c1bec8}
 @media(max-width:380px){.transfer .exportRow{gap:6px}}
+.transfer .sample{max-height:9em;overflow:auto;padding-left:32px;scrollbar-width:thin}
+.transfer #versions[open]{padding-bottom:10px}
+.transfer #versions label{text-transform:capitalize}
+.transfer #versions select{text-transform:none}
+.transfer #nextImport{margin-top:8px;color:var(--pop);min-height:30px}
+.transfer #pageStatus:not(:empty){font-size:.82rem;color:var(--sub);margin-top:4px}

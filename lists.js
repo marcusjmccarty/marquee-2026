@@ -75,7 +75,7 @@ function loadTransfers(){
   if(typeof transferHome==='function')return Promise.resolve();
   if(!transferLoader)transferLoader=new Promise((resolve,reject)=>{
     const el=document.createElement('script');
-    el.src='transfer.js?v=9';
+    el.src='transfer.js?v=10';
     el.onload=resolve;
     el.onerror=()=>{transferLoader=null;el.remove();reject(Error('Transfer tools unavailable.'))};
     document.head.append(el);

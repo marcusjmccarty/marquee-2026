@@ -112,20 +112,30 @@ function transferLookup(){
   const add=(index,key,f)=>{
     if(key)index.set(key,index.has(key)&&index.get(key)!==f?null:f);
   };
+  function addTitle(key,f){
+    if(!key)return;
+    const prior=titles.get(key);
+    if(!prior)titles.set(key,f);
+    else if(Array.isArray(prior)){
+      if(!prior.includes(f))prior.push(f);
+    }else if(prior!==f)titles.set(key,[prior,f]);
+  }
   for(const f of allCatalog){
     add(imdb,f.id,f);
     if(f.tmdb)add(tmdb,String(f.tmdb),f);
     for(const t of [f.t,f.alt])if(t){
       const title=norm(t);
       add(names,f.year+'|'+title,f);
-      add(titles,title,f);
+      addTitle(title,f);
+      // Letterboxd often drops the ampersand from its film URL.
+      if(t.includes('&'))addTitle(norm(t.replaceAll('&','')),f);
     }
   }
   return transferIndex={imdb,tmdb,names,titles,source:allCatalog};
 }
 function matchFilms(rows){
   const direct=rows.every(r=>byKey.has(r.key)&&!r.tmdb&&(!r.imdb||r.imdb===r.key));
-  const {imdb,tmdb,names,titles}=direct?{}:transferLookup(),items=[],skips=[],keys=new Set();
+  const {imdb,tmdb,names,titles}=direct?{}:transferLookup(),items=[],skips=[],choices=[],keys=new Set();
   let duplicates=0,invalid=0;
   for(const row of rows){
     const title=String(row.title||'').trim(),year=String(row.year||'');
@@ -137,6 +147,10 @@ function matchFilms(rows){
     if(!f&&row.slug&&!year&&!id&&!tm){
       const dated=title.match(/^(.+) (\d{4})$/);
       f=dated?names.get(dated[2]+'|'+norm(dated[1])):titles.get(norm(title));
+      if(Array.isArray(f)){
+        choices.push({row,films:f.slice().sort((a,b)=>b.year.localeCompare(a.year))});
+        continue;
+      }
     }
     if(!f||id&&f.id&&id!==f.id||tm&&f.tmdb&&tm!==String(f.tmdb)||
         /^(tv(?! movie| short| special)|series|episode|show|game|person|video game)/i.test(String(row.kind||''))){
@@ -149,7 +163,7 @@ function matchFilms(rows){
     if(!Number.isFinite(rating)||rating<0||rating>10){rating=0;invalid++}
     items.push({key:f.key,rating:Math.round(rating*2)/2,review:typeof row.review==='string'?row.review:''});
   }
-  return {items,skips,duplicates,invalid};
+  return {items,skips,choices,duplicates,invalid};
 }
 // A backup can be restored repeatedly. Never replace a list edited since export.
 function planRestore(data){
@@ -275,22 +289,46 @@ function previewRestore(plan){
   wireSkipped(plan.skips);
   if(total)$('confirmImport').onclick=()=>applyImport(plan);
 }
-function previewFilms(rows,label,notice=''){
-  const {items,skips,duplicates,invalid}=matchFilms(rows);
-  const reviews=items.filter(r=>r.review).length,ratings=items.filter(r=>r.rating).length;
-  let name=label.replace(/\.[^.]+$/,'').trim().slice(0,120)||'Imported films';
+function previewFilms(rows,label,notice='',more=null){
+  let result=matchFilms(rows);
+  const {choices}=result;
+  const reviews=result.items.filter(r=>r.review).length,ratings=result.items.filter(r=>r.rating).length;
+  const name=label.replace(/\.[^.]+$/,'').trim().slice(0,120)||'Imported films';
   const suggested=(ratings||reviews)?'list':/^watched$/i.test(name)?'watched':/^watchlist$/i.test(name)?'watch':'list';
-  transferFrame('Review import','<p><strong>'+amount(items.length)+' matched</strong> · '+ratings+' rated · '+reviews+' reviewed</p>'+
+  const hasFilms=!!(result.items.length||choices.length);
+  transferFrame('Review import','<p id="matchTotal" role="status"></p>'+
     (notice?'<p class="fine">'+esc(notice)+'</p>':'')+
-    (duplicates?'<p>'+duplicates+' repeat entries skipped. The first entry for each film is kept.</p>':'')+
-    (invalid?'<p>'+invalid+' invalid ratings left blank.</p>':'')+skipSummary(skips)+
-    (items.length?'<ol class="sample">'+items.slice(0,5).map(r=>{
+    (more?'<button class="reset" id="nextImport">Load next page</button><div id="pageStatus" role="status"></div>':'')+
+    (choices.length?'<details id="versions"><summary></summary><p class="fine">Choose a release to keep it in its original position. Blank choices are skipped.</p>'+
+      choices.map(({row,films},i)=>'<label>'+esc(row.title)+'<select data-choice="'+i+'"><option value="">Skip this movie</option>'+
+        films.map(f=>'<option value="'+esc(f.key)+'">'+f.year+' · '+esc(f.t)+(f.a?' · '+esc(f.a):'')+'</option>').join('')+'</select></label>').join('')+'</details>':'')+
+    '<div id="matchNotes"></div>'+
+    (hasFilms?'<ol class="sample"></ol><label>Save to<select id="importTo"><option value="list">New list</option><option value="watch">Watchlist</option><option value="watched">Watched</option></select></label>'+
+    nameField(name)+'<label class="alsoSeen"><input id="alsoSeen" type="checkbox">Also mark these films watched</label><p id="importHint"></p><button class="primary" id="confirmImport">Import films</button>':'<p>Try pasting IMDb movie links or titles with release years.</p>'));
+  function refreshPreview(){
+    const {items,skips,duplicates,invalid}=result;
+    $('matchTotal').innerHTML='<strong>'+amount(items.length)+' matched</strong> · '+ratings+' rated · '+reviews+' reviewed';
+    $('matchNotes').innerHTML=(duplicates?'<p>'+duplicates+' repeat entries skipped. The first entry for each film is kept.</p>':'')+
+      (invalid?'<p>'+invalid+' invalid ratings left blank.</p>':'')+skipSummary(skips);
+    wireSkipped(skips);
+    if(!hasFilms)return;
+    if(choices.length)$('versions').querySelector('summary').textContent='Choose release years · '+choices.filter(c=>c.row.key).length+' of '+choices.length+' selected';
+    $('confirmImport').disabled=!items.length;
+    const sample=$('inside').querySelector('.sample');
+    sample.hidden=!items.length;
+    sample.innerHTML=items.slice(0,100).map(r=>{
       const f=byKey.get(r.key);
       return '<li>'+esc(f.t)+' <small>'+f.year+(r.rating?' · '+r.rating+'/10':'')+'</small></li>';
-    }).join('')+'</ol><label>Save to<select id="importTo"><option value="list">New list</option><option value="watch">Watchlist</option><option value="watched">Watched</option></select></label>'+
-    nameField(name)+'<label class="alsoSeen"><input id="alsoSeen" type="checkbox">Also mark these films watched</label><p id="importHint"></p><button class="primary" id="confirmImport">Import films</button>':'<p>Try pasting IMDb movie links or titles with release years.</p>'));
-  wireSkipped(skips);
-  if(!items.length)return;
+    }).join('')+(items.length>100?'<li class="fine">And '+amount(items.length-100)+' more</li>':'');
+  }
+  if(choices.length)$('versions').onchange=e=>{
+    choices[+e.target.dataset.choice].row.key=e.target.value;
+    result=matchFilms(rows);
+    refreshPreview();
+  };
+  refreshPreview();
+  if(more)$('nextImport').onclick=()=>appendPage(rows,label,more);
+  if(!hasFilms)return;
   const to=$('importTo'),field=$('listName');
   to.value=suggested;
   to.onchange=()=>{
@@ -301,6 +339,8 @@ function previewFilms(rows,label,notice=''){
   };
   to.onchange();
   $('confirmImport').onclick=()=>{
+    const {items}=result;
+    if(!items.length)return;
     const plan={lists:[],watch:[],seen:[]};
     if(to.value==='list'){
       const title=field.value.trim();
@@ -408,6 +448,52 @@ function pastedRows(text){
   }
   return rows;
 }
+// Follow a pagination link only when it names the next page of the same
+// list. A click is required, and a failed request leaves the preview intact.
+function nextListPage(page,body){
+  const base=page.href.replace(/(?:\?page=\d+|page\/\d+\/)$/,'');
+  const number=Number(page.href.match(/(?:\?page=|\/page\/)(\d+)\/?$/)?.[1]||1);
+  const expected=base+(page.name==='IMDb'?'?page='+(number+1):'page/'+(number+1)+'/');
+  for(const [_,href] of body.matchAll(/\]\(((?:https:\/\/|\/|\?page=)[^)\s]+)\)/gi)){
+    let candidate;
+    try{candidate=publicPage(new URL(href.replaceAll('&amp;','&'),page.href))}catch{continue}
+    if(candidate?.href===expected)return candidate;
+  }
+}
+function pageNotice(site,count,pages){
+  return site+' returned '+amount(count)+' from '+pages+' page'+(pages===1?'':'s')+'. Check the order and count before saving.';
+}
+async function appendPage(rows,label,more){
+  const btn=$('nextImport'),status=$('pageStatus'),controller=new AbortController();
+  const cancel=()=>controller.abort(),timer=setTimeout(cancel,15000);
+  $('detail').addEventListener('close',cancel,{once:true});
+  btn.disabled=true;
+  status.textContent='Reading next page…';
+  try{
+    const data=await readPublicPage(more.page,controller.signal);
+    clearTimeout(timer);
+    if(!btn.isConnected||!$('detail').open||controller.signal.aborted)return;
+    if(!data.rows.every(r=>byKey.has(r.imdb)))await ensureWorldwide();
+    if(!btn.isConnected||!$('detail').open||controller.signal.aborted)return;
+    const ids=new Set(rows.map(r=>r.imdb||r.slug));
+    const fresh=data.rows.filter(r=>!ids.has(r.imdb||r.slug));
+    if(!fresh.length)throw Error('That page returned no new films. Your preview is unchanged.');
+    const combined=rows.concat(fresh),pages=more.pages+1;
+    const to=$('importTo')?.value,seen=$('alsoSeen')?.checked,name=$('listName')?.value;
+    previewFilms(combined,label,pageNotice(more.page.name,combined.length,pages),data.more&&{...data.more,pages});
+    if(to&&$('importTo')){
+      $('listName').value=name;
+      $('alsoSeen').checked=seen;
+      $('importTo').value=to;
+      $('importTo').onchange();
+    }
+  }catch(e){status.textContent=e.message}
+  finally{
+    clearTimeout(timer);
+    $('detail').removeEventListener('close',cancel);
+    btn.disabled=false;
+  }
+}
 async function readPublicPage(page,signal){
   const failed='Couldn’t read that public list. Open it, select and copy the films, then paste them here.';
   let text;
@@ -423,7 +509,8 @@ async function readPublicPage(page,signal){
   if(!rows.length)throw Error(failed);
   const heading=body.match(/^Title:\s*(.+)$/im)?.[1]||body.match(/^#\s+(.+)$/m)?.[1];
   const name=heading?.replace(/\s*(?:[-|] IMDb|•.*Letterboxd|, a list by .*)$/i,'').trim()||page.name+' list';
-  return {name,rows,notice:page.name+' returned '+amount(rows.length)+' on this page. Check the order and count. Other pages must be imported separately.'};
+  const next=nextListPage(page,body);
+  return {name,rows,notice:pageNotice(page.name,rows.length,1),more:next&&{page:next,pages:1}};
 }
 async function readLink(text,signal){
   text=text.trim();
@@ -452,14 +539,14 @@ async function previewLink(){
   error.textContent='';
   status.textContent='Reading movies…';
   try{
-    const {name,rows,notice}=await readLink(field.value,controller.signal);
+    const {name,rows,notice,more}=await readLink(field.value,controller.signal);
     clearTimeout(timer);
     if(!submit.isConnected||!$('detail').open||controller.signal.aborted)return;
     status.textContent='Checking matches…';
     if(!complete)await window.catalogReady;
     if(!rows.every(r=>byKey.has(r.key||r.imdb)))await ensureWorldwide();
     for(const r of rows)if(r.imdb&&byKey.has(r.imdb))r.key=r.imdb;
-    if(submit.isConnected&&$('detail').open&&!controller.signal.aborted)previewFilms(rows,name+'.csv',notice);
+    if(submit.isConnected&&$('detail').open&&!controller.signal.aborted)previewFilms(rows,name+'.csv',notice,more);
   }catch(e){error.textContent=e.message||'Could not read this link.'}
   finally{
     clearTimeout(timer);
