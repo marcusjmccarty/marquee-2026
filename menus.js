@@ -110,7 +110,7 @@ function filterState(year,sort,filterCount){
   syncListLabel();
   const overview=view==='lists';
   $('filters').setAttribute('aria-label',overview?'Browse films':'Filter '+(view==='watch'?'Watchlist':view==='watched'?'Watched':inList()?currentList().name:'films'));
-  const count=filterCount+(sort!=='rank'&&sort!=='top'?1:0);
+  const count=filterCount+(sort!=='rank'&&sort!==(savedView()?'manual':'top')?1:0);
   $('active').textContent=count||'';
   $('clear').disabled=!year&&!count;
 }
@@ -118,7 +118,7 @@ function resetFilters(){
   const query=$('search').value;
   clear();
   $('search').value=query;
-  $('order').value='top';
+  $('order').value=savedView()?'manual':'top';
   fillYears();
   syncYears();
   applyFilterChange();

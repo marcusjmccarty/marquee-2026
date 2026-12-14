@@ -322,6 +322,7 @@ function applyImport(plan,destination){
     written.push([key,old]);
   }
   saved=nextWatch;seen=nextSeen;collections=nextLists;
+  if(plan.lists.length||plan.replacement)reviewVersion++;
   activateList(plan.active||plan.lists[0]?.id||activeId);
   $('detail').close();
   const target=destination||(plan.lists.length?'lists':plan.watch.length?'watch':'watched');

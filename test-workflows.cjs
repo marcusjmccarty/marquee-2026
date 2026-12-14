@@ -33,7 +33,10 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
 run(fs.readFileSync('transfer.js','utf8'));
 (async()=>{
   await w.catalogReady;
-  assert(!q('#views [data-view=all]'));
+  assert(!q('#views [data-view=all]'));assert(!q('#starHint,footer,#sources,#back'));
+  click('#listToggle');assert.equal(q('.goList').textContent,'Open list');click('#listToggle');
+  click('[data-layout=line]');assert.equal(q('.reviewText').textContent,'A private review');
+  click('[data-layout=tile]');assert(!q('.rowInfo'));
   const key=(el,key)=>el.dispatchEvent(new w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
   const search=q('#search');
   search.focus();

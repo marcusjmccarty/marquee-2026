@@ -7,25 +7,56 @@ function gridWindow(){
   if(liveGrid&&!liveGrid.grid.isConnected)liveGrid=null;
   return liveGrid;
 }
-// Row geometry is constant until a resize. Avoid measuring every card and
-// reading the filter controls on every scroll event.
+// Tiles have a constant step. For lines, keep the measured height of each
+// visited movie so long reviews and wrapped titles can expand independently.
+function rowAt(state,offset){
+  const tops=state.tops;
+  if(!tops)return Math.max(0,Math.floor((offset+state.gap)/state.step));
+  let low=0,high=tops.length;
+  while(low+1<high){
+    const mid=(low+high)>>>1;
+    if(tops[mid]<=offset)low=mid;
+    else high=mid;
+  }
+  return low;
+}
 function gridAnchor(state,y){
-  const {columns,origin,bar,step,gap}=state;
-  const row=Math.max(0,Math.floor((y+bar-origin+gap)/step));
+  const {columns,origin,bar,step,tops}=state;
+  const row=rowAt(state,y+bar-origin);
   const index=row*columns;
   if(index>=shown)return {y};
-  return {y,anchor:results[index].key,offset:origin+row*step-y-bar};
+  return {y,anchor:results[index].key,offset:origin+(tops?tops[row]:row*step)-y-bar};
 }
 function placeCard(state,node,index){
-  node.style.top=Math.floor(index/state.columns)*state.step+'px';
-  node.style.setProperty('--col',index%state.columns);
+  node.style.top=(state.tops?state.tops[index]:Math.floor(index/state.columns)*state.step)+'px';
+  if(!state.tops)node.style.setProperty('--col',index%state.columns);
+}
+function measureLines(state,indices,anchor=null){
+  const {nodes,heights,tops,grid,step}=state;
+  let start=tops.length-1;
+  for(const i of indices){
+    const height=nodes.get(i).getBoundingClientRect().height;
+    if(height>0&&height!==(heights.get(i)||step)){
+      heights.set(i,height);
+      start=Math.min(start,i);
+    }
+  }
+  if(start>=shown)return;
+  const before=anchor==null?0:tops[anchor];
+  for(let i=start;i<shown;i++)tops[i+1]=tops[i]+(heights.get(i)||step);
+  grid.style.height=tops[shown]+'px';
+  for(const [i,node] of nodes)if(i>=start)placeCard(state,node,i);
+  // If an earlier row changed while scrolling backwards, hold the current
+  // movie still instead of jumping by the new review's height.
+  if(before&&before!==tops[anchor])window.scrollTo(0,window.scrollY+tops[anchor]-before);
+  state.viewport=gridAnchor(state,window.scrollY);
 }
 function syncCardActions(node,film){
   const actions=node.lastElementChild.children;
   syncButton(actions[0],film,'save');
   syncButton(actions[1],film,'seen');
   syncButton(actions[2],film,'star');
-  if(view==='watch'||view==='watched')refreshReview(node,film);
+  if(stacked&&!inList())refreshReview(node,film);
 }
 function renderWindow(state,focusIndex=null){
   if(!state?.grid.isConnected)return;
@@ -33,7 +64,7 @@ function renderWindow(state,focusIndex=null){
   const y=window.scrollY;
   if(state.viewport?.y!==y)state.viewport=gridAnchor(state,y);
   const row=Math.max(0,Math.min(Math.ceil(shown/columns)-1,
-    Math.floor(focusIndex==null?(y-origin)/step:focusIndex/columns)));
+    focusIndex==null?rowAt(state,y-origin):Math.floor(focusIndex/columns)));
   const visible=Math.ceil(window.innerHeight/step);
   const first=Math.max(0,(row-4)*columns);
   const end=Math.min(shown,(row+visible+6)*columns);
@@ -77,6 +108,7 @@ function renderWindow(state,focusIndex=null){
     state.indexOf.set(node,i);
     next={index:i,node};
   }
+  if(state.tops&&incoming.length)measureLines(state,incoming,focusIndex==null?row:null);
   while(cache.size>columns*24)cache.delete(cache.keys().next().value);
   prepareNextRow(state);
 }
@@ -101,17 +133,22 @@ function prepareNextRow(state){
 }
 function sizeWindow(state){
   const {grid,nodes}=state,style=getComputedStyle(grid);
-  const columns=parseInt(style.getPropertyValue('--columns'))||style.gridTemplateColumns.split(' ').length;
-  const gap=parseFloat(style.rowGap)||0;
+  const columns=stacked?1:parseInt(style.getPropertyValue('--columns'))||style.gridTemplateColumns.split(' ').length;
+  const gap=stacked?0:parseFloat(style.rowGap)||0;
   const sample=[...nodes.values()].slice(0,Math.max(columns,15));
-  const height=Math.max(...sample.map(el=>el.getBoundingClientRect().height));
+  const sizes=sample.map(el=>el.getBoundingClientRect().height);
+  const height=stacked?Math.min(...sizes):Math.max(...sizes);
   if(!(height>0))return false;
   state.layoutVersion=layoutVersion;
   state.origin=grid.getBoundingClientRect().top+window.scrollY;
   state.bar=$('bar').getBoundingClientRect().bottom;
   state.columns=columns;state.step=height+gap;state.gap=gap;
-  grid.style.height=(Math.ceil(shown/columns)*state.step-gap)+'px';
   grid.classList.add('windowed');
+  if(stacked){
+    state.tops=[0];
+    state.heights=new Map();
+    measureLines(state,nodes.keys());
+  }else grid.style.height=(Math.ceil(shown/columns)*state.step-gap)+'px';
   for(const [i,node] of nodes)placeCard(state,node,i);
   return true;
 }
@@ -135,11 +172,12 @@ function windowGrid(grid,total,restore){
     gridWindows.set(grid,state);
   }else{
     shown=total;
-    grid.style.height=(Math.ceil(shown/state.columns)*state.step-state.gap)+'px';
+    if(state.tops)measureLines(state,[]);
+    else grid.style.height=(Math.ceil(shown/state.columns)*state.step-state.gap)+'px';
   }
   liveGrid=state;
   const index=restore?.anchor?results.indexOf(byKey.get(restore.anchor)):
-    restore?.y?Math.floor(restore.y/state.step)*state.columns:null;
+    restore?.y?rowAt(state,restore.y)*state.columns:null;
   renderWindow(state,index>=0?index:null);
   return true;
 }

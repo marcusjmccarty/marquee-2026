@@ -15,12 +15,14 @@ function indexList(list){
   return index;
 }
 const inList=()=>view==='list';
-const isOrdered=inList;
+const savedView=()=>view==='watch'||view==='watched';
+const canReorder=()=>inList()||savedView();
+const isOrdered=()=>inList()||savedView()&&$('order').value==='manual';
 const currentList=()=>collections.find(list=>list.id===selectedListId);
 let activeCollection=null;
 const activeList=()=>activeCollection;
-const orderNumber=f=>entries.get(f.key)?.number;
-const orderSize=()=>currentList().items.length;
+const orderNumber=f=>inList()?entries.get(f.key)?.number:entries.get(f.key);
+const orderSize=()=>inList()?currentList().items.length:results.length;
 function activateList(id,persist=true){
   actionVersion++;
   activeCollection=collections.find(l=>l.id===id)||collections[0]||null;
@@ -94,13 +96,12 @@ function drawListOptions(){
      menuCache.ranked===ranked&&menuCache.index===byKey&&menuCache.size===byKey.size)return;
   menuCache={collections,activeId,ranked,index:byKey,size:byKey.size};
   $('findList').hidden=collections.length<6;
-  $('starHint').hidden=ranked||!collections.length;
   options.innerHTML=collections.length?collections.map(l=>{
     const name=esc(l.name),id=esc(l.id),selected=l.id===activeId;
     return '<div class="listOption"><button class="selectTarget" data-target="'+id+'" aria-pressed="'+selected+'" aria-label="'+
       (selected?'Active list, ':ranked?'Switch to ':'Save stars to ')+name+', '+amount(l.items.length)+'">'+
       listCover(l)+'<span class="listInfo"><strong>'+name+'</strong><small>'+amount(l.items.length)+'</small></span>'+
-      icon('checked')+'</button>'+(ranked?'':'<button class="goList" data-go-list="'+id+'" aria-label="Open '+name+'">Open'+icon('down')+'</button>')+'</div>';
+      icon('checked')+'</button>'+(ranked?'':'<button class="goList" data-go-list="'+id+'" aria-label="Open list · '+name+'">Open list</button>')+'</div>';
   }).join(''):'<p>Create a list, then star a movie to save it here.</p>';
   for(const row of options.querySelectorAll('.listOption'))row.dataset.name=norm(row.querySelector('strong').textContent);
 }
@@ -125,7 +126,7 @@ function loadTransfers(){
   if(typeof transferHome==='function')return Promise.resolve();
   if(!transferLoader)transferLoader=new Promise((resolve,reject)=>{
     const el=document.createElement('script');
-    el.src='transfer.js?v=22';
+    el.src='transfer.js?v=24';
     el.fetchPriority='low';
     el.onload=resolve;
     el.onerror=()=>{transferLoader=null;el.remove();reject(Error('Transfer tools unavailable.'))};
@@ -298,11 +299,13 @@ function listNote(f){
   return '<div class="review" data-version="'+reviewVersion+'">'+(notes||reviewSection(f))+'</div>';
 }
 function refreshReview(card,f){
-  if(view==='all'||!card)return;
+  if(!stacked||!card)return;
   const note=card.querySelector('.review');
   if(!note||note.dataset.version===String(reviewVersion))return;
   const focused=note.contains(document.activeElement);
   note.outerHTML=listNote(f);
+  const win=gridWindows.get(card.parentElement);
+  if(win?.tops&&card.isConnected)measureLines(win,[win.indexOf.get(card)]);
   if(focused)card.querySelector('.editReview').focus({preventScroll:true});
 }
 function filmReviews(f){
@@ -325,34 +328,54 @@ function filmReviews(f){
 function openList(id){
   switchView('list',id);
 }
+function syncPosition(node,f,number){
+  const button=node.querySelector('.position');
+  if(!button||button.lastElementChild.textContent===String(number))return;
+  button.lastElementChild.textContent=number;
+  button.setAttribute('aria-label','Change rank of '+f.t+', currently '+number);
+}
 function changeListPosition(n,to,focus){
-  const l=currentList(),items=l.items.slice();
-  const from=orderNumber(calendar[n]);
-  if(!from||!Number.isInteger(to)||to<1||to>items.length)return;
-  items.splice(to-1,0,items.splice(from-1,1)[0]);
-  if(!replaceList({...l,items}))return;
-  // Reorder mounted posters directly when all ranks in the move are
-  // visible. Filtered lists and jumps outside the loaded rows rebuild.
-  const node=$('film-'+n),grid=node?.parentElement;
-  if(grid&&results.length===items.length&&Math.max(from,to)<=shown){
+  if(!canReorder())return;
+  const f=calendar[n],from=orderNumber(f),size=orderSize();
+  if(!from||from===to||!Number.isInteger(to)||to<1||to>size)return;
+  const move=items=>items.splice(to-1,0,items.splice(from-1,1)[0]);
+  const sorted=!isOrdered();
+  if(inList()){
+    const list=currentList(),items=list.items.slice();
+    move(items);
+    if(!replaceList({...list,items}))return;
     entries=starred;
+  }else{
+    // Reorder only the visible slots. Hidden and unavailable movies retain
+    // their positions, including during a search or a year filter.
+    const watch=view==='watch',keys=results.map(movie=>movie.key);
+    move(keys);
+    let i=0;
+    const next=Array.from(watch?saved:seen,key=>entries.has(key)?keys[i++]:key);
+    if(!put(watch?'watch':'seen',next))return tell('Could not save the new order. Check browser storage.');
+    if(watch)saved=new Set(next);
+    else seen=new Set(next);
+    $('order').value='manual';
+  }
+  // Keep decoded posters and reviews in place for a normal drag.
+  const node=$('film-'+n),grid=node?.parentElement;
+  if(!sorted&&grid&&results.length===size&&Math.max(from,to)<=shown){
     const destination=grid.children[to-1];
     grid.insertBefore(node,from<to?destination.nextElementSibling:destination);
-    results.splice(to-1,0,results.splice(from-1,1)[0]);
+    move(results);
     for(let i=Math.min(from,to)-1;i<Math.max(from,to);i++){
-      const button=grid.children[i].querySelector('.position');
-      button.querySelector('span').textContent=i+1;
-      button.setAttribute('aria-label','Change rank of '+results[i].t+', currently '+(i+1));
+      if(savedView())entries.set(results[i].key,i+1);
+      syncPosition(grid.children[i],results[i],i+1);
     }
     gridMeta.get(grid).list=currentList();
     scheduleSave();
   }else render(true);
   if(focus){
-    const index=results.indexOf(calendar[n]);
+    const index=results.indexOf(f);
     if(index>=shown)loadMore(index+1);
     $('main').querySelector('[data-position="'+n+'"]')?.focus();
   }
-  $('status').textContent=calendar[n].t+' moved to position '+to;
+  $('status').textContent=f.t+' moved to position '+orderNumber(f);
 }
 function nameField(value=''){
   return '<label>List name<input id="listName" placeholder="Best movies of 2026" required maxlength="120" autocomplete="off" value="'+esc(value)+'"></label>';

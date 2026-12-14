@@ -13,7 +13,7 @@ w.HTMLElement.prototype.getBoundingClientRect=function(){
  if(this.classList.contains('grid'))return box(80,parseFloat(this.style.height)||300);
  if(this.classList.contains('film')){
   const top=this.style.top?parseFloat(this.style.top):324*Math.floor([...this.parentElement.children].indexOf(this)/columns);
-  return box(80+top);
+  return box(80+top,this.querySelector('.reviewText')?780:300);
  }
  return box(0,0);
 };
@@ -92,6 +92,25 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
  run('loadMore(1500)');
  assert.equal(run('shown'),1500);
  assert(d.querySelectorAll('.film').length<110);
+ const retainedTile=d.querySelector('#film-'+id);
+ // Keep the same movie in view across a deep layout switch. A long review
+ // must increase the real gap to the next row, even when scrolling back.
+ run("collections=[{id:'r',name:'Notes',items:[{key:results[805].key,rating:8,review:'Very long '.repeat(400)}]}];activateList('r')");
+ d.querySelector('[data-layout=line]').click();
+ assert(d.querySelector('#main.stacked .grid.windowed'));
+ assert.equal(run('gridWindow().columns'),1);
+ assert.equal(d.querySelector('#film-'+id+' .reviewText').textContent.length,4000);
+ assert(d.querySelectorAll('.film').length<24);
+ const row=d.querySelector('#film-'+id);
+ assert.equal(row.getBoundingClientRect().top,60);
+ assert.equal(row.nextElementSibling.getBoundingClientRect().top,row.getBoundingClientRect().bottom);
+ w.scrollY+=500;assert.equal(run('snapshot().anchor'),key);
+ w.scrollY+=4000;run('renderWindow(gridWindow())');
+ w.scrollY-=4500;run('renderWindow(gridWindow())');
+ assert.equal(d.querySelector('#film-'+id).getBoundingClientRect().top,60);
+ d.querySelector('[data-layout=tile]').click();assert(!d.querySelector('#main.stacked'));
+ assert.equal(d.querySelector('#film-'+id),retainedTile);
+ assert.equal(d.querySelector('#film-'+id).getBoundingClientRect().top,60);
  run("$('search').value='how to make a killing';update()");
  assert(!d.querySelector('.grid.windowed'));
  assert(run("results.some(f=>f.id==='tt4357198')"));

@@ -65,7 +65,7 @@ function remember(){
   const state=capturePage();
   const first=state.anchor?results.indexOf(byKey.get(state.anchor)):0;
   const posters=view==='lists'||pendingPage||first<0?[]:results.slice(first,first+5).map(f=>/^[a-zA-Z0-9]+\.jpg$/.test(f.p)?f.p:null);
-  const data={view:route(),pages:[...pages],activeId,posters,scope,lastGrid};
+  const data={view:route(),stacked,pages:[...pages],activeId,posters,scope,lastGrid};
   const json=JSON.stringify(data);
   if(json===lastSaved)return;
   lastSaved=json;
@@ -79,13 +79,14 @@ function scheduleSave(){
 function loadFilters(state){
   clear();
   if(view==='lists')state={fields:{...pages.get('all:'+scope)?.fields,search:state?.fields?.search||''}};
-  $('order').value='top';
+  $('order').value=savedView()?'manual':'top';
   for(const id of fieldIds){
     const el=$(id),value=state?.fields?.[id];
     if(id==='year')el.value=inCatalogYears().includes(value)?value:'';
     else if(el.type==='checkbox')el.checked=value===true;
     else if(typeof value==='string'&&(el.type==='search'||[...el.options].some(o=>o.value===value)))el.value=value;
   }
+  if(!savedView()&&$('order').value==='manual')$('order').value='top';
   if(!activeList())$('unlisted').checked=false;
   if(!onGrid()||!$('search').value.trim())$('acrossAll').checked=false;
   if($('year').value&&$('year').value!=='2026')$('period').value='';
@@ -166,13 +167,18 @@ function switchView(next,listId=null,historyMove=false,shared=false){
   // typed value, but never apply that grid's deep scroll to new matches.
   const previous=capturePage();
   if(pendingSearch)pages.set(pageKey(),{fields:previous.fields,y:0});
+  const previousView=view;
   if(onGrid())lastGrid=view;
   keepCatalogGrid();
   view=next;
   selectedListId=inList()?listId:null;
   if(inList()&&activeId!==listId)activateList(listId);
   if(shared){
-    const fields=previous.fields,key=pageKey(),prior=pages.get(key);
+    const fields={...previous.fields},key=pageKey(),prior=pages.get(key);
+    // Custom order belongs to the two saved views, never the catalog.
+    if(next==='all'&&fields.order==='manual')fields.order='top';
+    if(savedView()&&fields.order==='top'&&previousView==='all')fields.order='manual';
+    $('order').value=fields.order;
     // The saved-film toggles only change membership. Leave the form
     // and any expanded worldwide search intact, including through a round trip.
     if(!prior?.fields||!fieldIds.every(id=>prior.fields[id]===fields[id]))pages.set(key,{fields,y:0});

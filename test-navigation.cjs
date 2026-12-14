@@ -100,7 +100,7 @@ assert.equal(c.q('.reviewScore').textContent,'8/10');
 assert.equal(c.q('#main .reviewText').textContent,'Test\nsaved');assert(!c.q('#detail').open);
 c.click('#listToggle');c.click('#lists');assert.equal(c.qq('[data-list]').length,2);
 c.click('#all');assert.equal(c.w.scrollY,6137);assert.equal(c.q('#genre').value,'');
-c.click('#watched');assert.equal(c.w.scrollY,0);assert.equal(c.q('#order').value,'top');
+c.click('#watched');assert.equal(c.w.scrollY,0);assert.equal(c.q('#order').value,'manual');
 c.click('#settings');assert.equal(c.q('[data-scope="all"]').getAttribute('aria-pressed'),'true');
 c.click('#close');c.click('#all');c.click('#clear');
 c.click('#unseen');c.set('#rated','i');c.q('#search').value='test';c.set('#order','alpha');
@@ -115,4 +115,63 @@ const again=launch(c.close());
 assert.equal(again.q('#targetList').textContent,'2026 favorites');
 assert.equal(again.q('.film .star').getAttribute('aria-pressed'),'true');
 again.close();
+// A view preference belongs to each list, and each saved collection keeps
+// its own order through navigation, undo, filtering and a full reload.
+const initial=top.slice(0,6);
+const u=launch({'marquee26-watch':JSON.stringify(initial),'marquee26-seen':JSON.stringify(initial)});
+const keys=ctx=>ctx.qq('.film').map(el=>el.querySelector('.title').textContent);
+const move=(ctx,i,to)=>{
+  ctx.click('.film:nth-child('+i+') .position');
+  ctx.q('#place').value=String(to);ctx.click('#change .primary');
+};
+const original=keys(u).slice(0,6);
+assert(!u.q('footer,#starHint,#sources,#back'));
+u.click('#watch');
+assert.equal(u.q('#order').value,'manual');
+assert.deepEqual(keys(u),original);
+const watchPoster=u.q('.film img');
+move(u,1,3);
+const watchOrder=[original[1],original[2],original[0],...original.slice(3)];
+assert.deepEqual(keys(u),watchOrder);
+assert.equal(u.q('.film:nth-child(3) img'),watchPoster);
+u.click('.film:nth-child(2) .save');u.click('#toast button');
+assert.deepEqual(keys(u),watchOrder);
+u.click('[data-layout=tile]');assert(!u.q('#main.stacked'));
+assert.equal(u.q('.film .position').textContent,'1');assert.deepEqual(keys(u),watchOrder);
+u.click('#watched');assert(u.q('#main.stacked'));
+assert.deepEqual(keys(u),original);
+u.click('.film:nth-child(2) .seen');u.click('#toast button');
+assert.deepEqual(keys(u),original);
+u.set('#order','alpha');
+const alphabetical=keys(u);
+move(u,3,1);const watchedOrder=[alphabetical[2],alphabetical[0],alphabetical[1],...alphabetical.slice(3)];
+assert.deepEqual(keys(u),watchedOrder);
+assert.equal(u.q('#order').value,'manual');
+u.click('#watch');assert.deepEqual(keys(u),watchOrder);assert(!u.q('#main.stacked'));
+u.q('#search').value='godfather';u.w.update();
+assert.equal(keys(u).length,2);
+move(u,2,1);u.q('#search').value='';u.w.update();
+const filtered=watchOrder.slice(),indices=filtered.map((t,i)=>t.includes('Godfather')?i:-1).filter(i=>i>=0);
+[filtered[indices[0]],filtered[indices[1]]]=[filtered[indices[1]],filtered[indices[0]]];
+assert.deepEqual(keys(u),filtered);
+assert.deepEqual(u.qq('.position').map(x=>x.textContent),['1','2','3','4','5','6']);
+const v=launch(u.close());assert.deepEqual(keys(v),filtered);assert(!v.q('#main.stacked'));
+// Exercise the same pointer listeners used by a mouse or a touch handle.
+function dragFilm(ctx,source,target,kind){
+  const w=ctx.w,d=w.document,main=ctx.q('#main'),dest=ctx.q('.film:nth-child('+target+')');
+  main.setPointerCapture=()=>{};d.elementFromPoint=()=>dest;
+  const from=ctx.q('.film:nth-child('+source+') '+(kind==='touch'?'.position':'.art'));
+  for(const [type,x] of [['pointerdown',10],['pointermove',230],['pointerup',230]]){
+    const ev=new w.MouseEvent(type,{bubbles:true,clientX:x,clientY:210,button:0});
+    Object.assign(ev,{isPrimary:true,pointerId:1,pointerType:kind});
+    from.dispatchEvent(ev);
+  }
+  assert(!ctx.q('.ghost,.moving,.target'));
+}
+dragFilm(v,1,2,'mouse');assert.deepEqual(keys(v),[filtered[1],filtered[0],...filtered.slice(2)]);
+dragFilm(v,2,1,'mouse');assert.deepEqual(keys(v),filtered);
+v.click('#watched');assert.deepEqual(keys(v),watchedOrder);assert(v.q('#main.stacked'));
+dragFilm(v,2,1,'touch');assert.deepEqual(keys(v),[watchedOrder[1],watchedOrder[0],...watchedOrder.slice(2)]);
+v.click('#all');assert(!v.q('#main.stacked'));assert.equal(v.q('#order').value,'top');
+v.close();
 console.log('Deep browsing, individual tabs, list switching, reflow, browser navigation, migration and full reload OK');
