@@ -56,6 +56,9 @@ nav button[data-view] span,#active{font-size:.73rem;font-weight:730;font-variant
 nav span:empty,#active:empty{display:none}
 .tools{margin-left:auto;flex:1;min-width:0;gap:12px;justify-content:flex-end}
 .search{border-radius:7px;background:#232325;border:1px solid #ffffff17;height:33px;flex:1;min-width:100px;max-width:320px;padding:0 10px;gap:7px;color:#b7b7bc}
+/* The sticky search field is already above the posters. Let the caret
+   stay there without moving the grid to make room for the header again. */
+:root:has(#search:focus){scroll-padding-top:0}
 .search:focus-within{border-color:var(--pop)}
 .search svg{width:17px;height:17px;stroke-width:2.1}
 .search input{color:white;min-width:0;width:100%;border:0;background:transparent;flex:1;font-size:.91rem;outline:none;padding:0}

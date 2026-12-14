@@ -527,9 +527,10 @@ function emptyMessage(){
   return '<div class="empty">'+(empty?icon('eye'):watch?icon('mark'):'')+'<h2>'+title+'</h2><p>'+message+'</p><button class="primary" '+(watch||empty?'data-view="all">Browse films':'data-reset>Clear filters')+'</button></div>';
 }
 function update(){
+  const origin=searchOrigin;
   cancelSearch();
   if(plainGrid===pageKey()&&!pendingPage){
-    saveUnfiltered();
+    saveUnfiltered(origin);
     keepCatalogGrid('home:'+scope);
   }
   restoreId++;
@@ -788,9 +789,15 @@ $('year').onchange=()=>{
   applyFilterChange();
 };
 $('order').onchange=applyFilterChange;
-let scheduled=0;
+let scheduled=0,searchOrigin=null;
+// Capture the grid before an input method scrolls the caret into view.
+// Several keystrokes may arrive before the first search frame.
+$('search').onbeforeinput=()=>{
+  if(!scheduled&&plainGrid===pageKey()&&!pendingPage)searchOrigin=snapshot();
+};
 function cancelSearch(){
   if(scheduled)cancelAnimationFrame(scheduled);
+  searchOrigin=null;
   scheduled=0;
 }
 function clearQuery(){
@@ -805,12 +812,12 @@ $('search').onkeydown=e=>{
   if(e.key==='Escape'){e.preventDefault();clearQuery()}
   else if(e.key==='Enter'){
     e.preventDefault();
-    if(scheduled){cancelSearch();update()}
+    if(scheduled)update();
     $('search').blur();
   }
 };
 $('search').oninput=()=>{
-  cancelSearch();
+  if(scheduled)cancelAnimationFrame(scheduled);
   scheduled=requestAnimationFrame(()=>{scheduled=0;update()});
 };
 $('apply').onclick=()=>{panel(false);if(view==='lists')switchView('all');$('filters').focus({preventScroll:true})};

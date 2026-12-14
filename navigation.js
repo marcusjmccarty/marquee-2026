@@ -133,6 +133,7 @@ function toggleSaved(next){
   switchView(next,null,false,onGrid());
 }
 function goHome(){
+  if(searchOrigin)saveUnfiltered(searchOrigin);
   cancelSearch();
   $('search').blur();
   const key='all:'+scope;

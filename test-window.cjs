@@ -53,8 +53,17 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
  assert.equal(d.querySelector('.grid'),deepGrid);
  assert.equal(d.querySelector('#film-'+id),before);
  assert.equal(before.querySelector('.seen').getAttribute('aria-pressed'),'true');
- run("$('search').value='The Matrix';update()");
+ // Some browsers move the caret below the sticky header during input.
+ const search=d.getElementById('search');
+ search.focus();
+ search.dispatchEvent(new w.InputEvent('beforeinput',{bubbles:true}));
+ w.scrollY-=69;
+ search.value='The Matrix';
+ search.dispatchEvent(new w.InputEvent('input',{bubbles:true}));
+ search.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+ assert.notEqual(d.activeElement,search);
  d.querySelector('#all').click();
+ assert.equal(w.scrollY,saved.y);
  assert.equal(d.querySelector('.grid'),deepGrid);
  assert.equal(d.querySelector('#film-'+id),before);
  assert.equal(run('snapshot().anchor'),saved.anchor);
