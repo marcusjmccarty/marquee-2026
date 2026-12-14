@@ -22,3 +22,14 @@
     document.head.append(link);
   }
 })();
+
+// Begin a small part of the download shared by all catalog settings while
+// the application script is in transit. The app consumes these same requests.
+if(location.protocol!=='file:'&&window.DecompressionStream&&window.fetch&&!navigator.connection?.saveData){
+  window.earlyCatalog=new Map();
+  for(const file of FIRST_PACKETS){
+    const pending=fetch('catalog/fast/'+file,{cache:'force-cache',priority:'low'});
+    pending.catch(()=>{});
+    window.earlyCatalog.set(file,pending);
+  }
+}

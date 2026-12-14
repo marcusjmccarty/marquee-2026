@@ -1,33 +1,40 @@
 'use strict';
-// Opening a list never silently redirects stars from the chosen destination.
+// A visible ranking and the destination of poster stars always agree.
 let collections=[],selectedListId=null,activeId=null;
-let entries=new Map(),starred=new Set();
+let entries=new Map(),starred=new Set(),actionVersion=0;
 const inList=()=>view==='list';
 const isOrdered=inList;
 const currentList=()=>collections.find(list=>list.id===selectedListId);
-const activeList=()=>collections.find(list=>list.id===activeId);
+let activeCollection=null;
+const activeList=()=>activeCollection;
 const orderNumber=f=>entries.get(f.key)?.number;
 const orderSize=()=>currentList().items.length;
 function activateList(id,persist=true){
-  activeId=collections.find(l=>l.id===id)?.id||collections[0]?.id||null;
+  actionVersion++;
+  activeCollection=collections.find(l=>l.id===id)||collections[0]||null;
+  activeId=activeCollection?.id||null;
   starred=new Set(activeList()?.items.map(i=>i.key));
   if(persist)put('activeList',activeId);
-  const list=activeList(),row=$('activeRow');
-  $('targetName').textContent=list?.name||'';
-  $('targetList').textContent=list?.name||'Choose list';
-  const toggle=$('listToggle');
-  toggle.title=list?'Stars add to '+list.name+' · Change active list':'Choose or create a list for stars';
-  toggle.setAttribute('aria-label',list?'Change active list, '+list.name:'Choose active list');
-  $('activeHeading').textContent=list?'Active list':'My Lists';
-  $('otherHeading').hidden=collections.length<2;
-  row.hidden=!list;
+  syncListLabel();
+}
+function syncListLabel(){
+  const list=activeList(),button=$('myLists'),name=list?.name||'My Lists';
+  if($('targetList').textContent!==name)$('targetList').textContent=name;
   if(list){
-    const label=row.querySelector('.selectTarget'),go=row.querySelector('.goList');
-    label.dataset.target=go.dataset.goList=list.id;
-    label.setAttribute('aria-label','Active list, '+list.name);
-    go.setAttribute('aria-label','Go to list, '+list.name);
-    $('activeSize').textContent=list.items.length.toLocaleString('en-US')+(list.items.length===1?' film':' films');
+    button.removeAttribute('aria-expanded');
+    button.setAttribute('aria-pressed',inList());
+    button.setAttribute('aria-controls','main');
+    button.title=inList()?'Return to browsing':'View '+name;
+    button.setAttribute('aria-label',name+' · '+(inList()?'Return to browsing':'Show ranked list'));
+  }else{
+    button.removeAttribute('aria-pressed');
+    button.setAttribute('aria-expanded',!$('listPanel').hidden);
+    button.setAttribute('aria-controls','listPanel');
+    button.title='My Lists';
+    button.setAttribute('aria-label','My Lists');
   }
+  $('listToggle').setAttribute('aria-label',list?'My Lists · Stars save to '+name:'My Lists menu');
+  $('listToggle').title='Switch or manage lists';
 }
 function readCollections(){
   const lists=get('lists',[]);
@@ -44,39 +51,59 @@ function readCollections(){
     }
     if(collections.some(l=>l.id===id))put('convertedPicks',true);
   }
-  activateList(activeId||get('activeList',null),false);
+  activateList(currentList()?.id||activeId||get('activeList',null),false);
 }
 function closeListMenu(focus=false){
   if($('listPanel').hidden)return;
   $('listPanel').hidden=true;
   $('listToggle').setAttribute('aria-expanded','false');
+  if(!activeList())$('myLists').setAttribute('aria-expanded','false');
   if(focus)$('listToggle').focus({preventScroll:true});
 }
 function positionListMenu(){
-  const menu=$('listPanel'),trigger=$('listToggle');
+  const menu=$('listPanel'),trigger=$('listMenu');
   if(menu.hidden)return;
   const wrap=menu.parentElement;
   const x=trigger.getBoundingClientRect().left-wrap.getBoundingClientRect().left;
   menu.style.left=Math.max(0,Math.min(x,wrap.clientWidth-menu.offsetWidth))+'px';
 }
+function listCover(list,limit=1){
+  const films=list.items.slice(0,limit).map(i=>byKey.get(i.key)).filter(Boolean);
+  if(!films.length)return '<span class="blankCover">'+icon('listIcon')+'</span>';
+  return films.map(f=>poster(f,true,false,true)).join('');
+}
+// The same list chooser works for browsing, saved films and rankings.
+// Reuse covers on repeated opens and invalidate them when the data changes.
+let menuCache;
+function drawListOptions(){
+  const options=$('listOptions'),ranked=inList();
+  if(menuCache?.collections===collections&&menuCache.activeId===activeId&&
+     menuCache.ranked===ranked&&menuCache.index===byKey&&menuCache.size===byKey.size)return;
+  menuCache={collections,activeId,ranked,index:byKey,size:byKey.size};
+  $('findList').hidden=collections.length<6;
+  $('starHint').hidden=ranked||!collections.length;
+  options.innerHTML=collections.length?collections.map(l=>{
+    const name=esc(l.name),id=esc(l.id),selected=l.id===activeId;
+    return '<div class="listOption"><button class="selectTarget" data-target="'+id+'" aria-pressed="'+selected+'" aria-label="'+
+      (selected?'Active list, ':ranked?'Switch to ':'Save stars to ')+name+', '+amount(l.items.length)+'">'+
+      listCover(l)+'<span class="listInfo"><strong>'+name+'</strong><small>'+amount(l.items.length)+'</small></span>'+
+      icon('checked')+'</button>'+(ranked?'':'<button class="goList" data-go-list="'+id+'" aria-label="Open '+name+'">Open'+icon('down')+'</button>')+'</div>';
+  }).join(''):'<p>Create a list, then star a movie to save it here.</p>';
+  for(const row of options.querySelectorAll('.listOption'))row.dataset.name=norm(row.querySelector('strong').textContent);
+}
 function chooseTarget(){
   if(!$('listPanel').hidden)return;
   panel(false);
   hideToast();
-  $('findList').hidden=collections.length<6;
-  $('findList').value='';
+  drawListOptions();
+  if($('findList').value){$('findList').value='';$('findList').oninput()}
   $('noLists').hidden=true;
-  $('listOptions').hidden=collections.length===1;
-  $('listOptions').innerHTML=collections.length?collections.filter(l=>l.id!==activeId).map(l=>{
-    const name=esc(l.name),id=esc(l.id);
-    return '<div class="listOption"><button class="selectTarget" data-target="'+id+'" aria-pressed="false" aria-label="Make active, '+name+'">'+
-      '<span>'+name+'<small>'+amount(l.items.length)+'</small></span></button>'+
-      '<button class="goList" data-go-list="'+id+'" aria-label="Go to list, '+name+'">Go to list'+icon('down')+'</button></div>';
-  }).join(''):'<p>Start a list, then use the star on a poster to add a film.</p>';
   $('listPanel').hidden=false;
   $('listToggle').setAttribute('aria-expanded','true');
+  if(!activeList())$('myLists').setAttribute('aria-expanded','true');
   positionListMenu();
-  $('listOptions').scrollTop=0;
+  const options=$('listOptions'),current=options.querySelector('[aria-pressed=true]')?.parentElement;
+  options.scrollTop=current?Math.max(0,current.offsetTop+current.offsetHeight-options.clientHeight):0;
 }
 // Leave transfer code off the critical path. Load only after an explicit
 // request, or when following one of this site's shared list links.
@@ -114,45 +141,47 @@ function initListMenu(){
     const query=norm($('findList').value);
     let matches=0;
     for(const row of $('listOptions').querySelectorAll('.listOption')){
-      row.hidden=!norm(row.querySelector('.selectTarget>span').firstChild.textContent).includes(query);
+      row.hidden=!row.dataset.name.includes(query);
       if(!row.hidden)matches++;
     }
     $('noLists').hidden=!!matches;
     $('listOptions').scrollTop=0;
   };
   $('listPanel').onkeydown=e=>{
+    if(e.key==='Enter'&&e.target===$('findList')&&!e.isComposing){
+      e.preventDefault();
+      $('listOptions').querySelector('.listOption:not([hidden]) .selectTarget')?.click();
+      return;
+    }
     if(!['ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(e.key))return;
     const focused=e.target.closest('.listOption');
     if(!focused&&e.key!=='ArrowDown')return;
     const rows=[...$('listPanel').querySelectorAll('.listOption:not([hidden])')];
-    if(e.target===$('findList'))rows.shift();
     if(!rows.length)return;
     const idx=rows.indexOf(focused);
     const next=e.key==='ArrowUp'?Math.max(0,idx-1):e.key==='ArrowDown'?Math.min(rows.length-1,idx+1):idx;
     const action=e.key==='ArrowRight'||(e.key!=='ArrowLeft'&&e.target.matches('.goList'));
     e.preventDefault();
     const row=rows[next];
-    row.querySelector(action?'.goList':'.selectTarget').focus();
+    (action&&row.querySelector('.goList')||row.querySelector('.selectTarget')).focus();
   };
-  $('activeRow').onclick=$('listOptions').onclick=e=>{
+  $('listOptions').onclick=e=>{
     const b=e.target.closest('button');
     if(!b)return;
     closeListMenu(true);
     if(b.dataset.goList)openList(b.dataset.goList);
-    else if(b.dataset.target&&b.dataset.target!==activeId){
-      setTarget(b.dataset.target);
-      if(activeList())tell('Stars add to '+activeList().name,'Go to list',()=>openList(activeId));
-    }
+    else if(b.dataset.target&&b.dataset.target!==activeId)setTarget(b.dataset.target);
   };
-  $('newTarget').onclick=()=>{closeListMenu(true);filmListForm(false,{})};
+  $('newTarget').onclick=()=>{closeListMenu(true);filmListForm(false,onGrid()?{}:null)};
   $('lists').onclick=()=>closeListMenu(true);
   $('transferLists').onclick=()=>{closeListMenu(true);openTransfers()};
   for(const event of ['pointerenter','focus'])$('transferLists').addEventListener(event,()=>{loadTransfers().catch(()=>{})});
 
 }
 function setTarget(id){
+  if(inList())return openList(id);
   activateList(id);
-  if(inList()||view==='lists'||$('unlisted').checked)return render(true);
+  if(view==='lists'||$('unlisted').checked)return render(true);
   $('unlisted').parentElement.hidden=!activeList();
   $('unlisted').parentElement.title=activeList()?.name||'';
   for(const button of $('main').querySelectorAll('[data-star]'))syncButton(button,calendar[button.dataset.star],'star');
@@ -213,21 +242,22 @@ function listFor(name){
 }
 function listHome(query){
   const matches=collections.filter(l=>norm(l.name).includes(query));
-  const header='<div class="listHead"><h2>My lists</h2><button class="primary" data-new-list>'+icon('plus')+'New list</button></div>';
+  const header='<div class="listHead"><h2>My Lists</h2><button class="muted" data-manage-transfer>Import / Export</button><button class="primary" data-new-list>'+icon('plus')+'New list</button></div>';
   const cards=matches.map(l=>{
-    const film=byKey.get(l.items[0]?.key);
-    return '<button class="collection" data-list="'+esc(l.id)+'">'+(film?poster(film,true,false,true):'<span class="blankCover">'+icon('listIcon')+'</span>')+
-      '<span><strong>'+esc(l.name)+'</strong><small>'+amount(l.items.length)+(activeId===l.id?' <b>· Active</b>':'')+'</small></span>'+icon('down')+'</button>';
+    const active=activeId===l.id;
+    return '<button class="collection" data-list="'+esc(l.id)+'" aria-label="Open '+esc(l.name)+', '+amount(l.items.length)+(active?', active list':'')+'">'+
+      '<span class="covers">'+listCover(l,3)+'</span><span class="listInfo"><strong>'+esc(l.name)+'</strong><small>'+amount(l.items.length)+
+      (active?' <b>'+icon('star')+' Active</b>':'')+'</small></span>'+icon('down')+'</button>';
   });
   $('main').innerHTML=matches.length?header+'<div class="collections">'+cards.join('')+'</div>':
-    collections.length?header+'<p class="muted">No matching lists</p>':
-    '<div class="empty">'+icon('listIcon')+'<h2>My lists</h2><p>Group movies, put them in order, and write a review for each one.</p><button class="primary" data-new-list>'+icon('plus')+'New list</button></div>';
+    collections.length?header+'<div class="empty"><h2>No matching lists</h2><button class="reset" data-search-reset>Clear search</button></div>':
+    '<div class="empty">'+icon('star')+'<h2>My Lists</h2><p>Star films, rank your favorites and write reviews.</p><button class="primary" data-new-list>'+icon('plus')+'New list</button><button class="reset" data-manage-transfer>Import / Export</button></div>';
   $('more').hidden=true;
-  $('status').textContent=matches.length+' lists';
+  $('status').textContent=matches.length+(matches.length===1?' list':' lists');
 }
 function listHeading(){
   const l=currentList();
-  return '<div class="listHead"><button class="muted" data-view="lists">← My lists</button><h2>'+esc(l.name)+'</h2><button class="tool addTo" data-add-movies>+ Add films</button><button class="reset" data-export-list>Export</button><button class="reset" data-edit-list>Edit list</button></div>';
+  return '<div class="listHead"><button class="muted" data-view="lists">'+icon('listIcon')+'All lists</button><h2>'+esc(l.name)+'</h2><button class="tool addTo" data-add-movies>'+icon('plus')+'Add films</button><button class="reset" data-export-list>Export</button><button class="reset" data-edit-list>Edit list</button></div>';
 }
 function listNote(f){
   const item=entries.get(f.key);
@@ -280,7 +310,7 @@ function filmListForm(edit=false,quick=null){
     if(edit)return render(true);
     if(quick){
       setTarget(next.id);
-      tell((film?'Added to ':'Active list · ')+name,'View list',()=>openList(next.id));
+      tell((film?'Added to ':'Stars now save to ')+name,'View list',()=>openList(next.id));
     }else{
       activateList(next.id);
       browseForList();
@@ -355,7 +385,7 @@ function reviewFilm(n,direct=false){
     else items[index]=next;
     if(!replaceList({...l,items}))return;
     $('detail').close();
-    if(!inList()||!previous)activateList(l.id);
+    if(!inList())activateList(l.id);
     render(true);
     tell('Saved to '+l.name,'View list',()=>openList(l.id));
   };

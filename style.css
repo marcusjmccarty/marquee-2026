@@ -34,17 +34,20 @@ svg,button span{pointer-events:none}
 .menuPair [aria-expanded=true] .arrow{transform:rotate(180deg)}
 #filters{color:var(--pop)}
 #catalogMenu{flex:none;margin-right:-6px}
-#listMenu{flex:0 1 auto;max-width:min(21vw,275px)}
-#listToggle{flex:0 1 auto;max-width:100%;min-width:0;gap:6px;color:var(--bright)}
-#listToggle:hover,#listToggle[aria-expanded=true]{color:var(--pop)}
-#listToggle .activeStar{display:block;width:18px;height:18px;fill:none;color:var(--pop)}
-#listToggle .arrow{display:block;color:var(--sub);width:14px}
+#listMenu{flex:0 1 auto;max-width:min(25vw,330px)}
+#myLists{flex:0 1 auto;min-width:0;gap:6px}
+#listMenu:has([aria-expanded=true]) #myLists{color:var(--pop)}
+#myLists .activeStar{display:block;width:18px;height:18px;fill:none;color:var(--pop)}
+#listToggle .arrow{display:block;width:15px;color:var(--sub)}
+#listToggle:hover .arrow,#listToggle[aria-expanded=true] .arrow{color:var(--pop)}
 #targetList{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
 nav{min-width:0;gap:clamp(17px,1.45vw,24px);align-self:stretch}
 nav:before{content:"";height:23px;width:1px;background:#ffffff29}
 nav button{flex:none;font-size:.94rem;letter-spacing:-.018em;height:100%;font-weight:640;position:relative;gap:6px;color:#c7c7cb}
 nav button:after{content:"";position:absolute;bottom:-1px;left:0;right:0;background:currentColor;height:2px;transform:scaleX(0);transition:transform .14s}
 nav button[aria-pressed=true]:after{transform:scaleX(1)}
+#watch[aria-pressed=true] svg,#myLists[aria-pressed=true] .activeStar{fill:currentColor}
+nav button[data-view][aria-pressed=true] span{background:#ffda201b}
 nav button[aria-pressed=true],nav button:hover,#settings:hover{color:var(--pop)}
 nav button:focus-visible{outline-offset:-3px}
 nav svg{width:18px;height:18px;stroke-width:2}
@@ -58,45 +61,43 @@ nav span:empty,#active:empty{display:none}
 .search input{color:white;min-width:0;width:100%;border:0;background:transparent;flex:1;font-size:.91rem;outline:none;padding:0}
 .search input::placeholder{color:#a5a5ab}
 kbd{font:550 .79rem 'DM Sans',sans-serif;color:#acacb5;border-radius:4px;border:1px solid #ffffff2e;min-width:18px;text-align:center}
-.search input:not(:placeholder-shown)+kbd{display:none}
+.search input::-webkit-search-cancel-button{appearance:none}
+.search input:not(:placeholder-shown)+kbd,.search input:placeholder-shown~#clearSearch{display:none}
+#clearSearch{height:100%;flex:none;width:32px;margin-right:-6px;color:#c7c7cb}
+#clearSearch:hover{color:var(--pop)}
+#clearSearch svg{display:block;width:17px;height:17px}
 .tool,#settings{height:36px;gap:6px;font-size:.9rem;letter-spacing:-.015em;font-weight:700;border-radius:6px;flex-shrink:0}
 #settings{color:#bdbdc2}
-#listPanel{position:absolute;top:calc(100% + 6px);z-index:2;width:min(350px,100%);max-height:calc(100dvh - 115px);background:#1c1c1e;border:1px solid #ffffff26;border-radius:11px;box-shadow:0 15px 55px #000b;display:flex;flex-direction:column;white-space:normal}
-.listTop{display:flex;align-items:center;justify-content:space-between;padding:14px 18px 3px}
-.listTop h2,#otherHeading{font-size:.79rem;font-weight:650;letter-spacing:.01em;color:#bdbdc5}
-#otherHeading{padding:13px 18px 0;border-top:1px solid #ffffff17}
-#activeRow{padding:4px 12px 9px;flex:none}
-#targetName{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-#activeRow .goList{color:var(--pop);background:#ffda2010}
-#activeRow .goList:hover{background:#ffda2024}
-#listPanel{overflow-y:auto;overscroll-behavior:contain}
-@media(max-height:520px){#listOptions{flex:none}}
-#lists{font-size:.83rem;color:#c7c7cb;gap:5px;flex:none}
-#lists:hover,.goList:hover{color:var(--pop)}
-#listOptions{position:relative;overflow:auto;overscroll-behavior:contain;padding:6px;scrollbar-width:thin}
-#listOptions p{font-size:.87rem;padding:9px 12px;color:var(--sub);line-height:1.5}
-.listOption{display:flex;align-items:center;gap:10px;padding:5px 6px}
-.listOption+.listOption{border-top:1px solid #ffffff10}
-#findList{margin:10px 12px 0;padding:9px 12px;border:1px solid #ffffff22;background:#141415;border-radius:6px;min-height:40px;font-size:1rem}
-#noLists{margin:6px 18px 18px;color:var(--sub);font-size:.88rem}
-.listTop,.listFoot,#findList{flex:none}
-.listOption button{border-radius:6px;outline-offset:-2px}
-.selectTarget{flex:1;min-height:54px;min-width:0;text-align:left;justify-content:space-between;padding:8px}
-.selectTarget>span{font-size:.94rem;color:#f2f2f4;line-height:1.25;overflow-wrap:anywhere}
-.selectTarget small{display:block;margin-top:3px;color:var(--sub);font-size:.76rem;font-weight:500}
-.selectTarget svg{color:var(--pop);width:16px;height:16px;flex:none}
-.selectTarget:hover span,.current .selectTarget span{color:var(--pop)}
-.selectTarget:hover{background:#ffda2010}
-.goList{font-size:.8rem;min-height:40px;padding:0 10px;flex:none;gap:4px;background:#ffffff09}
-.goList svg{width:14px;height:14px;transform:rotate(-90deg)}
-.selectTarget:focus-visible,.goList:focus-visible{outline:2px solid var(--pop)}
-.listFoot{border-top:1px solid #ffffff17;display:flex;justify-content:space-between;align-items:center}
-.listFoot button{flex:1;min-height:48px;padding:12px 8px;font-size:.85rem;border-radius:0 0 10px 10px}
+#listPanel{position:absolute;top:calc(100% + 6px);z-index:2;width:min(358px,100%);max-height:calc(100dvh - 115px);background:#1c1c1e;border:1px solid #ffffff26;border-radius:12px;box-shadow:0 15px 55px #000b;display:flex;flex-direction:column;white-space:normal;overflow-y:auto;overscroll-behavior:contain}
+.listTop,.listFoot{display:flex;align-items:center;justify-content:space-between;flex:none}
+.listTop{padding:9px 16px 0}
+.listTop h2{font-size:1.03rem;letter-spacing:-.025em}
+#newTarget{color:var(--pop);font-size:.86rem;gap:4px;min-height:36px}
+#newTarget svg,.listFoot svg,.listHead svg{width:17px;height:17px}
+#starHint{margin:0 16px 6px;color:var(--sub);font-size:.8rem;line-height:1.4}
+#listOptions{position:relative;overflow:auto;overscroll-behavior:contain;padding:5px 7px 9px;scrollbar-width:thin}
+#listOptions p{font-size:.88rem;padding:2px 9px 9px;color:#c4c4c9;line-height:1.55}
+.listOption{display:flex;align-items:center;gap:5px;padding:2px 0}
+.listOption button{border-radius:7px;outline-offset:-2px}
+#findList{margin:5px 14px 4px;padding:9px 11px;border:1px solid #ffffff22;background:#141415;border-radius:6px;min-height:40px;font-size:1rem;flex:none}
+#noLists{margin:0 16px 18px;color:var(--sub);font-size:.88rem}
+.selectTarget{flex:1;min-height:55px;min-width:0;text-align:left;justify-content:flex-start;padding:7px 9px;gap:11px}
+.selectTarget .art,.selectTarget .blankCover{width:30px;flex:none;border-radius:3px}
+.selectTarget .blankCover svg{width:16px}
+.selectTarget>svg{width:17px;height:17px;stroke-width:2.6;color:var(--pop)}
+.selectTarget[aria-pressed=false]>svg{visibility:hidden}
+.listInfo{display:block;flex:1;min-width:0;overflow-wrap:anywhere}
+.listInfo strong{display:block;color:#f2f2f4;line-height:1.23;font-size:.92rem;letter-spacing:-.01em}
+.listInfo small{display:block;margin-top:4px;color:#b0b0b7;font-size:.76rem;font-weight:510}
+.selectTarget[aria-pressed=true]{background:#ffda2010}
+.selectTarget[aria-pressed=true] strong,.selectTarget:hover strong,.goList:hover,.listFoot button:hover{color:var(--pop)}
+.selectTarget:hover,.goList:hover,.listFoot button:hover{background:#ffffff0c}
+.goList{font-size:.81rem;min-height:44px;padding:0 10px;flex:none;gap:4px;color:#d0d0d6}
+.goList svg{width:13px;height:13px;transform:rotate(-90deg)}
+.listFoot{border-top:1px solid #ffffff18}
+.listFoot button{flex:1;min-height:45px;padding:10px 6px;font-size:.84rem;color:#d5d5db}
 #transferLists{border-left:1px solid #ffffff16}
-.listFoot button:hover,.goList:hover{background:#39393b}
-#newTarget,#transferLists:hover{color:var(--pop)}
-#transferLists{color:#d3d3db}
-#newTarget svg{height:17px;width:17px}
+@media(max-height:390px){#listOptions{flex:none}}
 #settings{width:30px;flex:none}
 #settings svg{width:21px;height:21px}
 #panel{width:min(570px,100%);max-height:calc(100dvh - 78px);overflow:auto;overscroll-behavior:contain;position:absolute;left:0;top:calc(100% + 6px);background:#1c1c1e;color:#fff;border:1px solid #ffffff26;border-radius:11px;box-shadow:0 15px 55px #000b;white-space:normal;scrollbar-width:thin}
@@ -119,7 +120,8 @@ kbd{font:550 .79rem 'DM Sans',sans-serif;color:#acacb5;border-radius:4px;border:
 .menuBody button:hover,.menuBody button[aria-pressed=true]{color:var(--pop);background:#ffda2019}
 .menuBody button[aria-pressed=true]{font-weight:750}
 #allYears{width:100%;margin:6px 0 5px;border:1px solid #ffffff1d}
-#yearGrid{position:relative;display:grid;--columns:2;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;height:282px;align-content:start;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#55555a transparent;padding:3px 3px 3px 0}
+#yearGrid{position:relative;display:grid;--columns:2;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;height:282px;align-content:start;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:3px 0}
+#yearGrid::-webkit-scrollbar{display:none;width:0;height:0}
 #yearGrid button{font-variant-numeric:tabular-nums;outline-offset:-2px}
 #yearGrid button[aria-pressed=true]:not(:hover){background:var(--pop);color:#181814}
 #orders{display:grid;gap:2px;grid-template-columns:minmax(0,1fr);margin-top:8px}
@@ -222,7 +224,7 @@ dialog:has(#change){width:min(368px,91vw)}
   .tools{gap:8px}
 }
 @media(max-width:1120px){
-  nav svg,nav:before,kbd{display:none}
+  nav:before,kbd{display:none}
   #listMenu{max-width:20vw}
   .controls{min-height:58px}
   .search{min-width:85px;padding:0 7px}
@@ -247,7 +249,7 @@ dialog:has(#change){width:min(368px,91vw)}
   :root{--gutter:16px;--gap:14px}
   .grid{--columns:3;grid-template-columns:repeat(3,minmax(0,1fr))}
   nav{gap:18px;justify-content:flex-start}
-  nav svg{display:none}
+  nav svg{width:16px;height:16px}
   .controls{column-gap:16px}
   .details{display:block;padding:24px}
   .details .art{width:38%;margin:0 auto 15px}
@@ -286,26 +288,26 @@ dialog:has(#change){width:min(368px,91vw)}
   .fields select{font-size:.88rem;min-height:34px}
   .fields .check{min-height:27px}
   .fields label{font-size:.86rem}
-  #yearGrid{padding-right:0}
-  #listToggle{gap:4px;min-height:42px}
-  #listToggle .activeStar{width:16px;height:16px}
+  #myLists{gap:4px;min-height:42px}
+  #myLists .activeStar{width:16px;height:16px}
   #listToggle .arrow{width:12px}
   #listMenu{max-width:none}
   .menuPair .disclosure{width:32px}
+  #listToggle{margin-right:-7px}
   #catalogMenu{margin-right:-8px}
   #settings{width:26px}
 }
 @media(max-width:465px){
-  nav button{font-size:.78rem}
+  nav button{font-size:.85rem}
   .controls{column-gap:10px}
   nav{gap:clamp(9px,3.1vw,14px)}
-  #listToggle .activeStar{width:15px}
+  #myLists .activeStar{width:15px}
   .tools{gap:5px}
   .search svg{width:15px}
 }
 @media(max-width:365px){
   :root{--gutter:9px;--gap:9px}
-  nav{gap:12px}nav button{font-size:.76rem}
+  nav{gap:12px}nav button{font-size:.8rem}
   .year{font-size:1rem}
   .search svg{display:none}
   .controls{column-gap:5px}
@@ -339,15 +341,21 @@ dialog:has(#change){width:min(368px,91vw)}
 .listHead{display:flex;align-items:center;gap:16px;margin-bottom:24px}
 .listHead h2{flex:1;min-width:0;overflow-wrap:anywhere;letter-spacing:-.035em;line-height:1.2}
 .listHead .primary,.listHead .addTo{background:var(--pop);color:#151515;width:auto;margin:0;padding:9px 15px}
-.collections{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:14px 24px}
-.collection{justify-content:flex-start;gap:16px;border-top:1px solid var(--edge);padding:15px 0;text-align:left;min-width:0}
-.collection:hover,.review:hover,.review b{color:var(--pop)}
-.collection>span:not(.art){min-width:0;overflow-wrap:anywhere}
-.collection strong{font-size:1.15rem;letter-spacing:-.015em}
-.collection small{display:block;color:var(--sub);margin-top:5px;font-size:.84rem;font-weight:500}
-.collection .art,.blankCover{flex:none;width:72px;border-radius:5px}
-.blankCover{display:grid;place-items:center;background:#202024;color:var(--pop);aspect-ratio:2/3}
-.collection>svg{margin-left:auto;transform:rotate(-90deg);color:var(--sub)}
+.collections{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(325px,100%),1fr));gap:14px}
+.collection{text-align:left;gap:18px;padding:15px;min-width:0;background:#1a1a1c;border:1px solid #ffffff12;border-radius:10px}
+.collection:hover{background:#212123;border-color:#ffffff25}
+.collection:hover .listInfo strong,.review:hover,.review b{color:var(--pop)}
+.collection .listInfo strong{font-size:1.08rem;letter-spacing:-.018em}
+.collection .listInfo small{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.83rem;margin-top:7px}
+.collection small b{display:inline-flex;align-items:center;gap:4px;font-weight:600;line-height:1.1}
+.collection small svg{width:14px;height:14px;fill:currentColor}
+.covers{display:flex;align-items:center;isolation:isolate;min-height:96px;flex:none}
+.covers .art,.covers .blankCover{width:64px;border-radius:5px;box-shadow:2px 0 8px #0009;z-index:3}
+.covers .art:nth-child(2){margin-left:-42px;width:59px;z-index:2}
+.covers .art:nth-child(3){margin-left:-39px;width:54px;z-index:1}
+.blankCover{display:grid;place-items:center;background:#303034;color:#c3c3c9;aspect-ratio:2/3}
+.collection>svg{width:16px;height:16px;margin-left:auto;transform:rotate(-90deg);color:var(--sub)}
+@media(max-width:365px){.collection{gap:11px;padding:11px}.covers .art:nth-child(3){display:none}}
 .review{display:flex;width:100%;margin-top:10px;padding-top:9px;justify-content:flex-start;text-align:left;border-top:1px solid var(--edge);font-weight:500;line-height:1.45;font-size:.87rem;color:#c1c1c6;white-space:pre-wrap;overflow-wrap:anywhere}
 .review span{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .review svg{width:15px;height:15px}
@@ -379,7 +387,9 @@ dialog:has(.entry){width:min(500px,94vw)}
 .details .primary{overflow-wrap:anywhere}
 @media(max-width:365px){
   .stamp{font-size:.67rem;padding-inline:4px}
-  #listToggle{gap:3px}
+  #myLists{gap:3px}
+  nav button{gap:3px}
+  nav svg{width:14px;height:14px}
   nav{gap:9px}
   .year{font-size:.96rem}
   .search input::placeholder{font-size:.73rem}

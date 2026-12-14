@@ -1,7 +1,7 @@
 'use strict';
 // Only keep nearby rows mounted. Ranked reviews keep a natural variable height.
 const gridWindows=new WeakMap();
-let gridFrame=0,liveGrid=null;
+let gridFrame=0,liveGrid=null,layoutVersion=0;
 const canWindow=()=>typeof ResizeObserver==='function'&&typeof requestAnimationFrame==='function';
 function gridWindow(){
   if(liveGrid&&!liveGrid.grid.isConnected)liveGrid=null;
@@ -34,8 +34,8 @@ function renderWindow(state,focusIndex=null){
   const row=Math.max(0,Math.min(Math.ceil(shown/columns)-1,
     Math.floor(focusIndex==null?(y-origin)/step:focusIndex/columns)));
   const visible=Math.ceil(window.innerHeight/step);
-  const first=Math.max(0,(row-5)*columns);
-  const end=Math.min(shown,(row+visible+7)*columns);
+  const first=Math.max(0,(row-4)*columns);
+  const end=Math.min(shown,(row+visible+6)*columns);
   if(state.start===first&&state.end===end)return;
   state.start=first;state.end=end;
   const focused=document.activeElement;
@@ -44,7 +44,7 @@ function renderWindow(state,focusIndex=null){
     if((i>=first&&i<end)||node.contains(focused))continue;
     node.remove();
     nodes.delete(i);
-    cache.set(i,node);
+    cache.set(i,{node,version:actionVersion});
   }
   const incoming=[],markup=[];
   for(let i=first;i<end;i++){
@@ -58,10 +58,11 @@ function renderWindow(state,focusIndex=null){
   let next=null;
   for(let k=incoming.length-1;k>=0;k--){
     const i=incoming[k];
-    let node=cache.get(i);
+    const cached=cache.get(i);
+    let node=cached?.node;
     if(node){
       cache.delete(i);
-      syncCardActions(node,results[i]);
+      if(cached.version!==actionVersion)syncCardActions(node,results[i]);
     }else node=fragment.lastElementChild;
     placeCard(state,node,i);
     // Preserve both reading order and the current keyboard focus.
@@ -75,7 +76,7 @@ function renderWindow(state,focusIndex=null){
     state.indexOf.set(node,i);
     next={index:i,node};
   }
-  while(cache.size>columns*8)cache.delete(cache.keys().next().value);
+  while(cache.size>columns*16)cache.delete(cache.keys().next().value);
 }
 function sizeWindow(state){
   const {grid,nodes}=state,style=getComputedStyle(grid);
@@ -84,6 +85,7 @@ function sizeWindow(state){
   const sample=[...nodes.values()].slice(0,Math.max(columns,15));
   const height=Math.max(...sample.map(el=>el.getBoundingClientRect().height));
   if(!(height>0))return false;
+  state.layoutVersion=layoutVersion;
   state.origin=grid.getBoundingClientRect().top+window.scrollY;
   state.bar=$('bar').getBoundingClientRect().bottom;
   state.columns=columns;state.step=height+gap;state.gap=gap;
@@ -134,6 +136,7 @@ function updateWindow(){
   });
 }
 function resizeGrid(){
+  layoutVersion++;
   const state=gridWindow();
   if(!state)return;
   const saved=state.viewport||snapshot();

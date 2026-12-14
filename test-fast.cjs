@@ -18,9 +18,13 @@ const click=s=>{const el=d.querySelector(s);assert(el,s);el.click()};
 // Simulate a cache hit on the extra starter rows before the app executes.
 // The UI test exercises the opposite order.
 const scripts=[...d.querySelectorAll('script[src]')];
+run(d.querySelector('head script:not([src])').textContent);
+assert.equal(requests.length,3);
+assert.equal(w.earlyCatalog.size,3);
 assert(scripts[1].hasAttribute('async'));
 for(const el of [scripts[1],scripts[0],...scripts.slice(2)])run(fs.readFileSync(el.getAttribute('src').split('?')[0],'utf8'));
 assert.equal(w.earlyFilms,undefined);
+assert.equal(w.earlyCatalog,undefined);
 (async()=>{
   assert.equal(run('complete'),false);
   const early=run('[marketCatalog,usCatalog,allCatalog].map(rows=>rows.map(f=>f.key))');
@@ -70,6 +74,8 @@ assert.equal(w.earlyFilms,undefined);
   assert(d.querySelector('[data-search-world]'));click('[data-search-world]');
   await w.requestWorld();
   assert.equal(run('results[0]?.id'),'tt0137523');
+  click('#watch');click('#watch');
+  assert.equal(run('acrossAll()'),true);assert.equal(run('results[0]?.id'),'tt0137523');
   assert.equal(run('scope'),'us');run("$('search').value='';update()");
   assert.equal(run('results.length'),33195);
   assert.equal(run("results.filter(f=>f.id==='tt4357198').length"),1);

@@ -10,7 +10,8 @@ const output=require('esbuild').transformSync(raw,{minifyWhitespace:true,minifyS
 const heroData={};require('node:vm').runInNewContext(fs.readFileSync('catalog/front.js','utf8'),{window:heroData});
 const hero=heroData.FRONT.films.slice(0,5).map(f=>f.p);
 const template=fs.readFileSync('index.html','utf8');
-const boot=fs.readFileSync('preload.js','utf8').replace('FIRST_POSTERS',JSON.stringify(hero));
+const boot=fs.readFileSync('preload.js','utf8').replace('FIRST_POSTERS',JSON.stringify(hero))
+  .replace('FIRST_PACKETS',JSON.stringify(heroData.FRONT.packets.us.slice(0,3)));
 const preload=require('esbuild').transformSync(boot,{minify:true,target:'es2020'}).code.trim();
 const html=template.replace(/<!-- first posters -->[\s\S]*?<!-- end first posters -->/,
   '<!-- first posters -->\n<script>'+preload+'</script>\n<!-- end first posters -->');

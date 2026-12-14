@@ -1,6 +1,6 @@
 'use strict';
-// Keep each catalog, saved view and individual list independent. The session
-// copy also lets two browser tabs browse at different positions.
+// The movie grid shares its controls across Watchlist and Watched. Keep
+// independent scroll anchors for the different subsets and for each ranking.
 const fieldIds=['year','order','months','genre','kind','gross','popular','period','rated','search','unseen','unlisted','acrossAll'];
 const navKey='marquee26-browsing-v1';
 let pages=new Map(),saveTimer,restoreId=0,lastSaved='';
@@ -44,13 +44,28 @@ function snapshot(){
   }
   return state;
 }
+let plainGrid=null,lastGrid='all';
+const onGrid=()=>view==='all'||view==='watch'||view==='watched';
+function saveUnfiltered(state){
+  if(plainGrid===pageKey()&&!pendingPage){
+    // A filter change has already edited the form by the time this runs.
+    // Save only the grid position, never the edited controls.
+    const {y,shown,anchor,offset}=state||snapshot();
+    pages.set('home:'+scope,{y,shown,anchor,offset});
+  }
+}
+function capturePage(){
+  const state=snapshot();
+  pages.set(pageKey(),state);
+  saveUnfiltered(state);
+  return state;
+}
 function remember(){
   clearTimeout(saveTimer);
-  pages.set(pageKey(),snapshot());
-  const state=pages.get(pageKey());
+  const state=capturePage();
   const first=state.anchor?results.indexOf(byKey.get(state.anchor)):0;
   const posters=view==='lists'||pendingPage||first<0?[]:results.slice(first,first+5).map(f=>/^[a-zA-Z0-9]+\.jpg$/.test(f.p)?f.p:null);
-  const data={view:route(),pages:[...pages],activeId,posters,scope};
+  const data={view:route(),pages:[...pages],activeId,posters,scope,lastGrid};
   const json=JSON.stringify(data);
   if(json===lastSaved)return;
   lastSaved=json;
@@ -72,7 +87,7 @@ function loadFilters(state){
     else if(typeof value==='string'&&(el.type==='search'||[...el.options].some(o=>o.value===value)))el.value=value;
   }
   if(!activeList())$('unlisted').checked=false;
-  if(view!=='all'||!$('search').value.trim())$('acrossAll').checked=false;
+  if(!onGrid()||!$('search').value.trim())$('acrossAll').checked=false;
   if($('year').value&&$('year').value!=='2026')$('period').value='';
 }
 function scrollToState(state){
@@ -93,10 +108,10 @@ function scrollToState(state){
     }
   }
 }
-function restorePage(){
+function restorePage(shared=false){
   const id=++restoreId;
   const state=pages.get(pageKey());
-  loadFilters(state);
+  if(!shared)loadFilters(state);
   render(false,state);
   if(pendingPage)return;
   scrollToState(state);
@@ -111,19 +126,57 @@ function restorePage(){
 function recordHistory(method){
   try{history[method]({filmView:route()},'')}catch{}
 }
-function switchView(next,listId=null,historyMove=false){
+// Keep matching anchors when turning a subset off and on. A different
+// filter combination starts with the first matching movie.
+function toggleSaved(next){
+  if(view===next)next='all';
+  switchView(next,null,false,onGrid());
+}
+function goHome(){
+  cancelSearch();
+  $('search').blur();
+  const key='all:'+scope;
+  const home=pages.get('home:'+scope);
+  if(view!=='all'){
+    pages.set(key,home||{y:0});
+    switchView('all');
+    return;
+  }
+  hideToast();
+  if(plainGrid===key&&!$('search').value){
+    window.scrollTo(0,0);
+    scheduleSave();
+    return;
+  }
+  pages.set(key,home||{y:0});
+  restorePage();
+}
+function switchView(next,listId=null,historyMove=false,shared=false){
   if(!['list','lists','watched','watch','all'].includes(next))next='all';
   if(next==='list'&&!collections.some(l=>l.id===listId))next='lists';
   closeListMenu();
   panel(false);
   hideToast();
   if(view===next&&(!inList()||selectedListId===listId))return;
-  cancelAnimationFrame(scheduled);
-  remember();
+  const pendingSearch=!!scheduled;
+  cancelSearch();
+  $('search').blur();
+  // A pending search still has the previous grid on screen. Carry over the
+  // typed value, but never apply that grid's deep scroll to new matches.
+  const previous=capturePage();
+  if(pendingSearch)pages.set(pageKey(),{fields:previous.fields,y:0});
+  if(onGrid())lastGrid=view;
   keepCatalogGrid();
   view=next;
   selectedListId=inList()?listId:null;
-  restorePage();
+  if(inList()&&activeId!==listId)activateList(listId);
+  if(shared){
+    const fields=previous.fields,key=pageKey(),prior=pages.get(key);
+    // The saved-film toggles only change membership. Leave the form
+    // and any expanded worldwide search intact, including through a round trip.
+    if(!prior?.fields||!fieldIds.every(id=>prior.fields[id]===fields[id]))pages.set(key,{fields,y:0});
+  }
+  restorePage(shared);
   if(!historyMove)recordHistory('pushState');
 }
 function routeParts(name){
@@ -134,12 +187,16 @@ function initNavigation(){
   try{data=JSON.parse(sessionStorage.getItem(navKey))}catch{}
   if(data?.activeId&&collections.some(l=>l.id===data.activeId))activateList(data.activeId,false);
   data=data||get('browsing-v1',{});
+  if(['watch','watched'].includes(data.lastGrid))lastGrid=data.lastGrid;
   if(Array.isArray(data.pages))pages=new Map(data.pages.filter(p=>Array.isArray(p)&&p.length===2));
   const [name,id]=routeParts(history.state?.filmView||data.view);
   if(name==='list'&&collections.some(l=>l.id===id)){
-    view=name;selectedListId=id;
+    view=name;selectedListId=id;activateList(id,false);
   }else if(['watch','watched','lists'].includes(name))view=name;
   if('scrollRestoration' in history)history.scrollRestoration='manual';
+  // Previous versions only saved a single catalog position.
+  const previous=pages.get('all:'+scope),f=previous?.fields;
+  if(f&&!pages.has('home:'+scope)&&!fieldIds.some(id=>f[id]&&!(id==='months'&&f[id]==='0'||id==='order'&&f[id]==='top')))pages.set('home:'+scope,previous);
   recordHistory('replaceState');
   restorePage();
   window.addEventListener('scroll',scheduleSave,{passive:true});

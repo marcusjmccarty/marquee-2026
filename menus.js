@@ -1,15 +1,14 @@
 'use strict';
-// My Lists navigates directly. The star and list name form one switcher.
-// Hover opens a menu without changing the current view or star destination.
+// The two labels act on the grid. Their arrows open menus without navigating.
 function initMenus(){
   let enterTimer,leaveTimer,hovered=null;
   const pairs=[
     {pair:$('catalogMenu'),label:$('all'),toggle:$('filters'),body:$('panel'),
       open:()=>{closeListMenu();panel(true)},close:()=>panel(false),
       first:()=>$('year').value&&$('yearGrid').querySelector('[aria-pressed=true]')||$('allYears')},
-    {pair:$('listMenu'),toggle:$('listToggle'),body:$('listPanel'),
+    {pair:$('listMenu'),label:$('myLists'),toggle:$('listToggle'),body:$('listPanel'),
       open:chooseTarget,close:()=>closeListMenu(),
-      first:()=>$('findList').hidden?activeList()?$('activeRow').querySelector('.selectTarget'):$('newTarget'):$('findList')}
+      first:()=>!$('findList').hidden?$('findList'):$('listOptions').querySelector('[aria-pressed=true]')||$('newTarget')}
   ];
   function cancel(){clearTimeout(enterTimer);clearTimeout(leaveTimer)}
   function dismiss(){cancel();hovered=null;for(const item of pairs)item.close()}
@@ -48,17 +47,19 @@ function initMenus(){
       e.preventDefault();
       cancel();hovered=null;
       item.open();
-      item.first().focus({preventScroll:true});
+      item.first().focus();
     };
     body.onfocusin=()=>{cancel()};
     body.addEventListener('keydown',()=>{cancel();hovered=null});
     body.addEventListener('pointerdown',e=>{
       if(e.target.closest('select,input[type=search]')){cancel();hovered=null}
     });
-    if(label)label.onclick=()=>{
-      if(view==='all')return toggle(item);
+    label.onclick=()=>{
+      if(label.id==='myLists'&&!activeList())return toggle(item);
       dismiss();
-      switchView('all');
+      if(label.id==='all')return goHome();
+      if(inList())return switchView(lastGrid);
+      openList(activeId);
     };
   }
   document.addEventListener('focusin',e=>{
@@ -68,9 +69,14 @@ function initMenus(){
     if(e.key!=='Escape')return;
     const opened=pairs.find(item=>!item.body.hidden);
     dismiss();
-    if(opened)opened.toggle.focus({preventScroll:true});
+    if(opened){
+      opened.toggle.focus({preventScroll:true});
+      return;
+    }
+    if(!e.defaultPrevented&&!e.isComposing&&!$('detail').open&&!drag&&$('search').value)clearQuery();
   });
   document.addEventListener('pointerdown',e=>{
+    if(document.activeElement===$('search')&&!e.target.closest('.search'))$('search').blur();
     if(!e.target.closest('#catalogMenu,#panel,#listMenu,#listPanel'))dismiss();
   });
   window.addEventListener('blur',()=>{cancel();if(hovered)hovered.close();hovered=null});
@@ -98,8 +104,10 @@ function syncYears(){
 }
 function filterState(year,sort,filterCount){
   $('all').setAttribute('aria-pressed',view==='all');
-  $('all').setAttribute('aria-label',view==='all'?(year||'All Years'):'Return to all films');
-  for(const b of $('views').querySelectorAll('button[data-view]'))b.setAttribute('aria-pressed',b.dataset.view===view||inList()&&b.id==='myLists');
+  $('all').setAttribute('aria-label',(year||'All Years')+' · Return to all films');
+  $('all').title='Home · Clear search and filters';
+  for(const b of $('views').querySelectorAll('button[data-view]'))b.setAttribute('aria-pressed',b.dataset.view===view);
+  syncListLabel();
   const overview=view==='lists';
   $('filters').setAttribute('aria-label',overview?'Browse films':'Filter '+(view==='watch'?'Watchlist':view==='watched'?'Watched':inList()?currentList().name:'films'));
   const count=filterCount+(sort!=='rank'&&sort!=='top'?1:0);

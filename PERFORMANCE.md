@@ -2,6 +2,21 @@
 
 The comparison uses the same browser and GitHub Pages host. The test page substitutes memory storage for both browser storage APIs, so its watched actions and sample lists do not change saved user data.
 
+## Shared filters, search and list controls
+
+The following measurements compare the previous published app (release 17) to the combined list control and saved-film filters. These are local Node 26 and jsdom 26 measurements of synchronous application and DOM work. They do not measure network time, image decoding, layout or frame rate. Six runs per version alternated order after a warm-up pair, with the same local compressed responses, simulated five-column grid, six saved movies and six sample lists.
+
+| Operation | Previous median | Updated median |
+| --- | ---: | ---: |
+| Nine successive searches ending with The Matrix | 94.4 ms | 79.0 ms |
+| Open Watchlist and return to the same position | 47.65 ms | 15.45 ms |
+| Scroll down 18 rows and reverse | 65.0 ms | 53.25 ms |
+| Open and close the list menu six times | 25.45 ms | 18.65 ms |
+
+The Watchlist comparison starts 15,000 pixels down a grid with 1,200 films available. The previous build returns with All Years. The new build returns by toggling Watchlist off. The median cost of the first click rose from 6.8 ms to 11.4 ms in this run. The return click fell from 41.15 ms to 4.2 ms. The combined measurement uses the median of paired times. The previous grid rebuilt 96 cards over both clicks, including the six saved movies. The new grid built only those six and restored the same grid and scroll position. Search card builds fell from 113 to 58, and scrolling built 100 cards instead of 140.
+
+The automated tests check that a fast Enter or Home action cannot leave a pending search behind. They also verify that the original deep grid and image elements return, updated actions are visible, and the three early packet requests are reused.
+
 ## Release 17 scrolling and startup
 
 The browser comparison used a 1,210 × 790 frame with 1,200 results. Starting at the grid, scroll down 23 rows in half-row steps, then reverse, allowing two animation frames per position. The figures below are medians of five warm runs per version with alternating test order. The initial run of each version was excluded. The two versions used the same catalog and poster hosts.

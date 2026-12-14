@@ -9,8 +9,8 @@ const runScript=script=>require('vm').runInContext(fs.readFileSync(script.getAtt
 for(const script of d.querySelectorAll('script[src]')){
   if(script.getAttribute('src').startsWith('finish.js')){
     assert.equal(titles().length,15);
-    assert.equal(q('#myLists').textContent,'My Lists');assert.equal(q('#targetList').textContent,'Choose list');assert(q('#activeRow').hidden);
-    assert.equal(q('#views').querySelectorAll('button:not(.disclosure)').length,4);
+    assert.equal(q('#myLists').textContent,'My Lists');assert(!q('#activeRow'));
+    assert.equal(q('#views').querySelectorAll('button:not(.disclosure)').length,3);
     act('#listToggle');assert(q('#listOptions p'));assert(!q('#listPanel').hidden);
     d.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape'}));assert(q('#listPanel').hidden);
     const img=q('.film img');
@@ -31,7 +31,7 @@ const original=q('.film img');
 act('.seen');assert.equal(q('.film img'),original);assert.equal(pressed('.seen'),'true');assert.equal(pressed('.star'),'false');act('#watched');assert.equal(titles().length,1);act('.seen');assert.equal(titles().length,0);act('#toast button');assert.equal(titles().length,1);
 act('#all');act('#unseen');assert.equal(titles()[0],'The Godfather');act('#clear');
 act('.star');assert(q('#listForm'));q('#listName').value='My <favorites>';act('#listForm .primary');
-assert.equal(q('#targetName').textContent,'My <favorites>');assert.equal(pressed('.star'),'true');
+assert.equal(q('#targetList').textContent,'My <favorites>');assert.equal(pressed('.star'),'true');
 act('.film:nth-child(2) .star');act('.film:nth-child(3) .star');act('#toast button');
 assert.equal(titles().length,3);act('.film:nth-child(3) .position');q('#place').value='1';act('#change .primary');assert.equal(titles()[0],'The Dark Knight');
 act('.star');assert.equal(titles().length,2);act('#toast button');assert.equal(titles()[0],'The Dark Knight');
@@ -57,8 +57,8 @@ assert.equal(q('#year').value,'1994');assert.equal(titles().length,1);set('#year
 assert.deepEqual(titles(),['The Dark Knight','The Shawshank Redemption','The Godfather','Spider-Man: Brand New Day','The Odyssey']);
 act('[data-edit-list]');act('#deleteList');act('#confirmDelete');assert(!q('.collection'));
 act('#listToggle');act('#lists');act('[data-new-list]');q('#listName').value='Best of 2026';act('#listForm .primary');
-assert.equal(pressed('#all'),'true');assert(!q('#detail').open);assert.equal(q('#targetName').textContent,'Best of 2026');
-assert.deepEqual(qq('#views button:not(.disclosure)').map(b=>b.id),['myLists','watch','watched','listToggle']);
+assert.equal(pressed('#all'),'true');assert(!q('#detail').open);assert.equal(q('#targetList').textContent,'Best of 2026');
+assert.deepEqual(qq('#views button:not(.disclosure)').map(b=>b.id),['watch','watched','myLists']);
 assert.deepEqual(qq('.film:first-child .actions>button').map(b=>b.className),['save','seen','star']);
 function starNamed(name){if(!titles().includes(name))act('#more button');const i=titles().indexOf(name);assert(i>=0,name);act('.film:nth-child('+(i+1)+') .star')}
 starNamed('The Odyssey');act('#toast button');act('[data-add-movies]');assert.equal(pressed('#all'),'true');assert(!q('#detail').open);
@@ -75,13 +75,13 @@ rate('ArrowLeft');assert.equal(q('#ratingValue').textContent,'9.5 / 10');q('#not
 act('.film:nth-child(2) .position');q('#place').value='1';act('#change .primary');assert.equal(titles()[0],'Project Hail Mary');assert(q('.film:nth-child(2) .review').textContent.includes('Loved this!'));
 act('.film:nth-child(2) .open');act('[data-to-list]');set('#chooseList','');q('#listName').value='Epic films';q('#notes').value='Another list, a separate review';set('#rating','8');act('#saveEntry');act('#toast button');assert.equal(titles().length,1);assert(q('.review').textContent.includes('8/10 Another list'));
 act('[data-edit-list]');q('#listName').value='Epics';act('#listForm .primary');assert.equal(q('.listHead h2').textContent,'Epics');
-act('#all');assert.equal(q('#targetName').textContent,'Epics');assert.equal(pressed('.star'),'false');act('.open');act('#inside [data-star]');assert.equal(pressed('.star'),'true');
+act('#all');assert.equal(q('#targetList').textContent,'Epics');assert.equal(pressed('.star'),'false');act('.open');act('#inside [data-star]');assert.equal(pressed('.star'),'true');
 const keepPoster=q('.film img');
-act('#listToggle');assert(!q('#listPanel').hidden);act('#listOptions [data-target]');assert(q('#listPanel').hidden);assert.equal(q('.film img'),keepPoster);assert.equal(q('#targetName').textContent,'Best of 2026');assert.equal(pressed('.star'),'false');
+act('#listToggle');assert(!q('#listPanel').hidden);act('#listOptions [data-target][aria-pressed=false]');assert(q('#listPanel').hidden);assert.equal(q('.film img'),keepPoster);assert.equal(q('#targetList').textContent,'Best of 2026');assert.equal(pressed('.star'),'false');
 act('.star');assert.equal(pressed('.star'),'true');act('.star');assert.equal(pressed('.star'),'false');
-act('#listToggle');act('#listOptions [data-target]');assert.equal(pressed('.star'),'true');act('.star');
+act('#listToggle');act('#listOptions [data-target][aria-pressed=false]');assert.equal(pressed('.star'),'true');act('.star');
 act('#listToggle');act('#lists');assert.equal(qq('[data-list]').length,2);act('.collection:nth-child(2)');assert(q('.film:nth-child(2) .review').textContent.includes('Loved this!'));
-act('#listToggle');act('#listOptions [data-target]');
+assert.equal(q('#targetList').textContent,'Best of 2026');
 act('.film:nth-child(2) .star');act('#keepFilm');assert.equal(titles().length,2);
 act('.film:nth-child(2) .star');act('#confirmRemove');assert.equal(titles().length,1);act('#toast button');
 assert(q('.film:nth-child(2) .review').textContent.includes('Loved this!'));
