@@ -296,27 +296,55 @@ function movieNotes(f){
   }
   return notesByFilm.get(f.key)||noNotes;
 }
-function reviewScore(item,source=''){
+function reviewScore(item,source='',badge){
   const rating=Number(item.rating);
   if(!(rating>0&&rating<=10))return '';
-  const label='My rating'+(source?' in '+esc(source):'')+': '+rating+' out of 10';
+  const text='My rating'+(source?' in '+source:'')+': '+rating+' out of 10';
+  if(badge?.title===text)return null;
+  const label=esc(text);
   return '<b class="reviewScore'+(source?' tileRating':'')+'" aria-label="'+label+'"'+(source?' title="'+label+'"':'')+'>'+icon('star')+rating+'<small>/10</small></b>';
 }
-function tileRating(f){
+function tileRating(f,badge){
   const item=starred.get(f.key);
-  if(item?.rating)return reviewScore(item,activeList().name);
+  if(item?.rating)return reviewScore(item,activeList().name,badge);
   // A ranking displays only its own score. Elsewhere, keep a score from
   // another list visible when the selected list has none.
   if(inList()||collections.length<2)return '';
   const entry=movieNotes(f).find(note=>note.item.rating);
-  return entry?reviewScore(entry.item,entry.list.name):'';
+  return entry?reviewScore(entry.item,entry.list.name,badge):'';
 }
 function syncTileRating(card,f){
   const art=card.firstElementChild.firstElementChild;
-  const badge=art.querySelector('.tileRating'),next=tileRating(f);
+  const badge=art.querySelector('.tileRating'),next=tileRating(f,badge);
+  if(next===null)return;
   if(!next)badge?.remove();
   else if(!badge)art.insertAdjacentHTML('beforeend',next);
-  else if(badge.outerHTML!==next)badge.outerHTML=next;
+  else badge.outerHTML=next;
+}
+function reviewText(item){
+  return '<div class="reviewText" dir="auto">'+esc(item.review)+'</div>';
+}
+// Leave unreviewed tiles unchanged. A review is selectable text outside
+// the poster button and the drag target, including when it has no score.
+function tileReviews(f){
+  let body='';
+  if(inList()||collections.length<2){
+    const item=starred.get(f.key);
+    if(!item?.review?.trim())return '';
+    body=reviewText(item);
+  }else{
+    const notes=movieNotes(f);
+    for(const {item,list} of notes){
+      if(!item.review?.trim())continue;
+      if(notes.length>1)body+='<div class="tileSource"><bdi>'+esc(list.name)+'</bdi>'+reviewScore(item)+'</div>';
+      body+=reviewText(item);
+    }
+  }
+  return body?'<div class="tileReviews" data-version="'+reviewVersion+'">'+body+'</div>':'';
+}
+function tileNote(card){
+  const node=card.firstElementChild.nextElementSibling;
+  return node?.classList.contains('tileReviews')?node:null;
 }
 // Rankings show just the entry for that list. Saved views collect all of a
 // film's entries and label each one so an edit goes to the right list.
@@ -327,7 +355,7 @@ function reviewSection(f,list,item,ranked=false){
   const target=list?' data-review-list="'+esc(list.id)+'"':'';
   return '<section class="reviewSection"><div class="reviewLine">'+(item?reviewScore(item):'')+label+
     '<button class="editReview" data-review="'+f.n+'"'+target+' aria-haspopup="dialog" aria-label="'+action+' for '+esc(f.t)+(label?' in '+esc(list.name):'')+'">'+action+'</button></div>'+
-    (written?'<div class="reviewText" dir="auto">'+esc(item.review)+'</div>':'')+'</section>';
+    (written?reviewText(item):'')+'</section>';
 }
 function listNote(f){
   if(inList())return '<div class="review">'+reviewSection(f,currentList(),entries.get(f.key),true)+'</div>';
@@ -337,14 +365,17 @@ function listNote(f){
 }
 function refreshReview(card,f){
   if(!card)return;
-  if(!stacked)return syncTileRating(card,f);
-  const note=card.querySelector('.review');
-  if(!note||note.dataset.version===String(reviewVersion))return;
-  const focused=note.contains(document.activeElement);
-  note.outerHTML=listNote(f);
+  if(!stacked)syncTileRating(card,f);
+  const note=stacked?card.querySelector('.review'):tileNote(card);
+  if(note?.dataset.version===String(reviewVersion))return;
+  const next=stacked?listNote(f):tileReviews(f);
+  if(!note&&!next)return;
+  const focused=note?.contains(document.activeElement);
+  if(note)note.outerHTML=next;
+  else card.firstElementChild.insertAdjacentHTML('afterend',next);
   const win=gridWindows.get(card.parentElement);
-  if(win?.tops&&card.isConnected)measureLines(win,[win.indexOf.get(card)]);
-  if(focused)card.querySelector('.editReview').focus({preventScroll:true});
+  if(win&&card.isConnected)measureRows(win,[win.indexOf.get(card)]);
+  if(focused)card.querySelector('.editReview')?.focus({preventScroll:true});
 }
 function filmReviews(f){
   const reviews=[];

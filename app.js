@@ -139,7 +139,7 @@ function card(f,priority=false,rank=0){
   const star='<button class="star" data-star="'+f.n+'" aria-pressed="'+starred.has(f.key)+'" aria-label="'+text+' · '+esc(f.t)+'" title="'+text+'">'+icon('star')+'</button>';
   const watched='<button class="seen" data-seen="'+f.n+'" aria-pressed="'+seen.has(f.key)+'" aria-label="'+seenText(f)+' · '+esc(f.t)+'" title="'+seenText(f)+'">'+icon('eye')+'</button>';
   const bookmark='<button class="save" data-save="'+f.n+'" aria-pressed="'+saved.has(f.key)+'" title="'+saveText(f)+'" aria-label="'+saveText(f)+' · '+esc(f.t)+'">'+icon('mark')+'</button>';
-  const content=!stacked?'<button class="open" data-open="'+f.n+'" title="'+esc(f.t)+' · '+fullDate(f)+'">'+poster(f,false,priority)+'<span class="title">'+esc(f.t)+'</span>'+scores(f,rank)+'</button>':movieRow(f,priority,rank);
+  const content=!stacked?'<button class="open" data-open="'+f.n+'" title="'+esc(f.t)+' · '+fullDate(f)+'">'+poster(f,false,priority)+'<span class="title">'+esc(f.t)+'</span>'+scores(f,rank)+'</button>'+tileReviews(f):movieRow(f,priority,rank);
   return '<article class="film" id="film-'+f.n+'" data-id="'+f.n+'">'+content+handle+'<div class="actions">'+bookmark+watched+star+'</div></article>';
 }
 // Render complete rows just ahead of the viewport. Search and sorting always
@@ -180,10 +180,13 @@ function reuseCatalogGrid(limit,format){
       for(const i of win.cache.keys())if(films[i]!==results[i])win.cache.delete(i);
     }else for(let i=0;i<cached.shown;i++)if(films[i]!==results[i])return false;
   }
+  const changedReviews=meta.reviewVersion!==reviewVersion||(!stacked&&meta.activeId!==activeId);
   if(version!==actionVersion){
-    if(win){for(const [i,node] of win.nodes)syncCardActions(node,results[i])}
-    else for(let i=0;i<cached.shown;i++)syncCardActions(grid.children[i],results[i]);
+    if(win){for(const [i,node] of win.nodes)syncCardActions(node,results[i],changedReviews)}
+    else for(let i=0;i<cached.shown;i++)syncCardActions(grid.children[i],results[i],changedReviews);
     meta.version=actionVersion;
+    meta.reviewVersion=reviewVersion;
+    meta.activeId=activeId;
   }
   if(view!=='all'){
     $('main').innerHTML=listHeading();
@@ -192,7 +195,7 @@ function reuseCatalogGrid(limit,format){
   shown=cached.shown;
   if(win){
     liveGrid=win;
-    if(win.layoutVersion!==layoutVersion||win.tops&&version!==actionVersion){win.start=-1;sizeWindow(win)}
+    if(win.layoutVersion!==layoutVersion||changedReviews){win.start=-1;sizeWindow(win)}
     if(!limit)renderWindow(win,0);
   }
   $('more').hidden=shown===results.length;
@@ -244,6 +247,8 @@ function patchGrid(limit,format){
     else grid.insertBefore(node,cursor);
   }
   meta.version=actionVersion;
+  meta.reviewVersion=reviewVersion;
+  meta.activeId=activeId;
   shown=count;
   $('more').hidden=shown===results.length;
   return true;
@@ -467,8 +472,8 @@ function refreshControls(year,sort,filterCount){
   searchHint();
   $('search').setAttribute('aria-label',view==='lists'?'Search lists':acrossAll()?'Search all countries':'Search by title or director');
 }
-// Remember one filtered order per saved view. The collection identity and
-// action version together cover reorders, imports and in-place membership edits.
+// Retain the last filtered catalog and one order per saved view. A catalog
+// filter only depends on personal actions if it excludes listed or seen movies.
 const savedSelections=new Map();
 function render(keepPosition=false,state=null){
   if(keepPosition)state=snapshot();
@@ -495,8 +500,10 @@ function render(keepPosition=false,state=null){
     if(keepPosition)scrollToState(state);
     return;
   }
-  const membership=view==='watch'?saved:view==='watched'?seen:null;
-  const selection=membership&&complete?[search,year,month,kind,period,rated,genre,minGross,popular,unlisted,unseen,sort,useUSDates(),actionVersion].join('|'):null;
+  const catalogFilter=view==='all'&&filterCount>0;
+  const membership=view==='watch'?saved:view==='watched'?seen:catalogFilter?discovery():null;
+  const selection=membership&&complete?[search,year,month,kind,period,rated,genre,minGross,popular,unlisted,unseen,sort,useUSDates(),
+    !catalogFilter||unlisted||unseen?actionVersion:0].join('|'):null;
   if(selection){
     const cached=savedSelections.get(view);
     if(cached?.selection===selection&&cached.membership===membership){
@@ -506,7 +513,7 @@ function render(keepPosition=false,state=null){
     }
   }
   entries=inList()?indexList(currentList()):new Map();
-  const list=inList()?[...entries.keys()]:membership?[...membership]:null;
+  const list=inList()?[...entries.keys()]:savedView()?[...membership]:null;
   const needWorld=!worldwide&&(view==='all'?(scope==='all'||acrossAll())&&complete:
     list.some(k=>!byKey.has(k)));
   // An unfiltered saved position within the starter rows can be restored now.
@@ -627,7 +634,7 @@ function paintResults(state){
   $('main').innerHTML=(view!=='all'?listHeading():'')+(results.length?'<div class="grid"></div>':emptyMessage());
   $('more').hidden=true;
   if(results.length){
-    gridMeta.set($('main').querySelector('.grid'),{key:pageKey(),format,list:currentList(),version:actionVersion});
+    gridMeta.set($('main').querySelector('.grid'),{key:pageKey(),format,list:currentList(),version:actionVersion,reviewVersion,activeId});
     loadMore(limit,60,state);
   }
 }

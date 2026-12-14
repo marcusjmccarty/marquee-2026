@@ -38,7 +38,16 @@ function snapshot(){
   if(card){
     const top=card.getBoundingClientRect().top;
     if(top<window.innerHeight){
-      state.anchor=cardKey(card);
+      let anchor=card;
+      // Regular CSS grid rows stretch all posters' articles equally. If
+      // reading below a poster, follow the review rather than column one.
+      if(!stacked&&view!=='lists'&&collections.length&&card.firstElementChild.getBoundingClientRect().bottom<edge){
+        for(let tile=card;tile&&tile.getBoundingClientRect().top===top;tile=tile.nextElementSibling){
+          const note=tileNote(tile);
+          if(note&&note.getBoundingClientRect().bottom>edge){anchor=tile;break}
+        }
+      }
+      state.anchor=cardKey(anchor);
       state.offset=top-edge;
     }
   }

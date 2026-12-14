@@ -420,6 +420,12 @@ main:not(.stacked) .collection{border:1px solid var(--edge);border-radius:9px;ga
 .doneReading{display:flex;margin:20px auto 0;padding-inline:24px}
 .reviewText,#reviewForm textarea{font-size:1.1rem;line-height:1.65;font-weight:420;color:var(--bright);white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4}
 .reviewText{max-width:72ch;text-align:start;user-select:text;-webkit-user-select:text}
+.tileReviews{margin-top:12px;border-top:1px solid var(--edge);padding-top:10px}
+.tileReviews .reviewText{font-size:1rem;line-height:1.53;letter-spacing:0;font-weight:400;color:#e1e1e5}
+.tileSource{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 9px;margin-bottom:4px;font-size:.87rem;font-weight:680;color:var(--sub);overflow-wrap:anywhere}
+.tileSource .reviewScore{font-size:.91rem}
+.tileSource svg{width:13px;height:13px}
+.reviewText+.tileSource{margin-top:14px}
 .reviewSection+.reviewSection{margin-top:17px;border-top:1px solid var(--edge);padding-top:9px}
 .filmReviews{margin:0 26px;padding:22px 0 16px;border-top:1px solid #ffffff25}
 .filmReviews h3{font-size:1.28rem;letter-spacing:-.025em}

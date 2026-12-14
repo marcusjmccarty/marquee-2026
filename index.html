@@ -13,8 +13,8 @@
 <script>if((()=>{if(location.protocol==="file:"||location.hash.startsWith("#list="))return;let o=["9cqNxx0GxF0bflZmeSMuL5tnGzr.jpg","3bhkrj58Vtu7enYsRolD1fZdja1.jpg","qJ2tW6WMUDux911r6m7haRef0WH.jpg","rCzpDGLbOoPwLjy3OAm5NUPOTrC.jpg","sF1U4EUQS8YHUYjNl3pMGNIQyr0.jpg"],t=!1;try{const a="marquee26-browsing-v1",e=JSON.parse(sessionStorage.getItem(a)||localStorage.getItem(a));if(e){if(e.scope!==JSON.parse(localStorage.getItem("marquee26-scope")||'"us"')||history.state?.filmView&&history.state.filmView!==e.view)return;o=e.posters||[],t=!!e.stacked}const r=JSON.parse(localStorage.getItem("marquee26-layout"));(r==="line"||r==="tile")&&(t=r==="line")}catch{return}const i=t||innerWidth<=620?2:innerWidth<=760?3:innerWidth<=980?4:5;for(const a of o.slice(0,i)){if(!/^[a-zA-Z0-9]+\.jpg$/.test(a))continue;const e=document.createElement("link");e.rel="preload",e.as="image",e.fetchPriority="high",e.referrerPolicy="no-referrer",e.href="https://image.tmdb.org/t/p/"+(t?"w154":navigator.connection?.saveData?"w185":"w342")+"/"+a,document.head.append(e)}})(),location.protocol!=="file:"&&window.DecompressionStream&&window.fetch&&!navigator.connection?.saveData){window.earlyCatalog=new Map;for(const o of["us-4c7033ea816f.bin","us-468de9f6f271.bin","us-4f32c0abf51c.bin"]){const t=fetch("catalog/fast/"+o,{cache:"force-cache",priority:"low"});t.catch(()=>{}),window.earlyCatalog.set(o,t)}}</script>
 <!-- end first posters -->
 <link rel="preload" href="assets/fonts/dmsans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=26">
-<script defer src="start.js?v=26" fetchpriority="high"></script>
+<link rel="stylesheet" href="style.css?v=27">
+<script defer src="start.js?v=27" fetchpriority="high"></script>
 <script async src="catalog/next.js?v=17" fetchpriority="low"></script>
 <template id="catalogFiles">
 <script src="merge.js?v=11"></script>

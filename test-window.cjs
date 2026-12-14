@@ -11,11 +11,13 @@ w.HTMLDialogElement.prototype.close=function(){this.open=false};
 w.HTMLElement.prototype.getBoundingClientRect=function(){
  if(this.id==='bar')return {top:0,bottom:barHeight,height:barHeight};
  if(this.classList.contains('grid'))return box(80,parseFloat(this.style.height)||300);
+ if(this.classList.contains('open'))return box(0,300);
  if(this.classList.contains('film')){
   // Browsers clamp scrolling on a layout read if the grid loses its height.
   if(this.parentElement.classList.contains('windowed')&&!this.parentElement.style.height)w.scrollY=0;
   const top=this.style.top?parseFloat(this.style.top):324*Math.floor([...this.parentElement.children].indexOf(this)/columns);
-  return box(80+top,this.querySelector('.reviewText')?780:300);
+  const review=this.querySelector('.reviewText');
+  return box(80+top,review?(review.textContent.length>100?780:450):300);
  }
  return box(0,0);
 };
@@ -113,6 +115,29 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
  d.querySelector('[data-layout=tile]').click();assert(!d.querySelector('#main.stacked'));
  assert.equal(d.querySelector('#film-'+id),retainedTile);
  assert.equal(retainedTile.querySelector('.tileRating').textContent,'8/10');
+ assert.equal(retainedTile.querySelector('.tileReviews .reviewText').textContent.length,4000);
+ const rowGap=()=>run('gridWindow().nodes.get(810).getBoundingClientRect().top-gridWindow().nodes.get(805).getBoundingClientRect().top');
+ assert.equal(rowGap(),804);
+ const editNote=(i,text)=>{
+   run('gridWindow().nodes.get('+i+').querySelector(".open").click()');
+   d.querySelector('#inside .editReview,#inside [data-to-list]').click();
+   d.querySelector('#notes').value=text;
+   d.querySelector('#saveEntry').click();
+ };
+ editNote(807,'Second review');assert.equal(rowGap(),804);
+ editNote(805,'');assert.equal(rowGap(),474);assert(!retainedTile.querySelector('.tileReviews'));
+ assert.equal(retainedTile.querySelector('.tileRating').textContent,'8/10');
+ editNote(807,'New paragraph. '.repeat(100));assert.equal(rowGap(),804);
+ w.scrollY+=500;
+ assert.equal(run('snapshot().anchor'),run('results[807].key'));
+ w.scrollY+=5000;run('renderWindow(gridWindow())');
+ w.scrollY-=5500;run('renderWindow(gridWindow())');
+ assert.equal(rowGap(),804);
+ columns=3;w.dispatchEvent(new w.Event('resize'));
+ assert.equal(run('gridWindow().nodes.get(810).getBoundingClientRect().top-gridWindow().nodes.get(807).getBoundingClientRect().top'),804);
+ columns=5;w.dispatchEvent(new w.Event('resize'));
+ editNote(807,'');assert.equal(rowGap(),324);
+ assert.equal(d.querySelector('#film-'+id),retainedTile);
  assert.equal(d.querySelector('#film-'+id).getBoundingClientRect().top,60);
  run("$('search').value='how to make a killing';update()");
  assert(!d.querySelector('.grid.windowed'));

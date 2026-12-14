@@ -7,11 +7,12 @@ function gridWindow(){
   if(liveGrid&&!liveGrid.grid.isConnected)liveGrid=null;
   return liveGrid;
 }
-// Tiles have a constant step. For lines, keep the measured height of each
-// visited movie so long reviews and wrapped titles can expand independently.
+// Plain tiles use constant spacing. Only build offsets for line view or
+// when a written review needs extra height in a tile row.
 function rowAt(state,offset){
   const tops=state.tops;
   if(!tops)return Math.max(0,Math.floor((offset+state.gap)/state.step));
+  offset+=state.gap;
   let low=0,high=tops.length;
   while(low+1<high){
     const mid=(low+high)>>>1;
@@ -23,43 +24,72 @@ function rowAt(state,offset){
 function gridAnchor(state,y){
   const {columns,origin,bar,step,tops}=state;
   const row=rowAt(state,y+bar-origin);
-  const index=row*columns;
+  let index=row*columns;
+  const top=tops?tops[row]:row*step;
+  if(columns>1&&y+bar-origin-top>step-state.gap)index=state.longest.get(row)??index;
   if(index>=shown)return {y};
-  return {y,anchor:results[index].key,offset:origin+(tops?tops[row]:row*step)-y-bar};
+  return {y,anchor:results[index].key,offset:origin+top-y-bar};
 }
 function placeCard(state,node,index){
-  node.style.top=(state.tops?state.tops[index]:Math.floor(index/state.columns)*state.step)+'px';
-  if(!state.tops)node.style.setProperty('--col',index%state.columns);
+  const row=Math.floor(index/state.columns);
+  node.style.top=(state.tops?state.tops[row]:row*state.step)+'px';
+  if(state.columns>1)node.style.setProperty('--col',index%state.columns);
 }
-function lineOffsets({tops,heights,step,grid},start){
-  for(let i=start;i<shown;i++)tops[i+1]=tops[i]+(heights.get(i)||step);
-  grid.style.height=tops[shown]+'px';
-}
-function measureLines(state,indices,anchor=null){
-  const {nodes,heights,tops,step}=state;
-  let start=tops.length-1;
-  for(const i of indices){
-    const height=nodes.get(i).getBoundingClientRect().height;
-    if(height>0&&height!==(heights.get(i)||step)){
-      heights.set(i,height);
-      start=Math.min(start,i);
-    }
+function updateOffsets(state,start){
+  const {heights,step,grid,gap,columns}=state;
+  const rows=Math.ceil(shown/columns);
+  if(!state.tops){
+    if(!heights.size){grid.style.height=(rows*step-gap)+'px';return}
+    state.tops=[0];
+    start=0;
   }
+  const tops=state.tops;
+  for(let i=start;i<rows;i++)tops[i+1]=tops[i]+(heights.get(i)||step);
+  grid.style.height=(tops[rows]-gap)+'px';
+}
+function measureRows(state,indices,anchor=null,initial=false){
+  const {nodes,heights,tops,step,columns,gap,longest}=state;
+  let start=shown,previous=-1;
+  // Read heights before any writes. For a tile row, only cards with text
+  // need a layout read. A shortened or cleared review can shrink its row.
+  for(const i of indices){
+    const row=Math.floor(i/columns);
+    if(row===previous)continue;
+    previous=row;
+    let height=step,tallest;
+    if(columns===1){
+      height=nodes.get(i).getBoundingClientRect().height||step;
+    }else{
+      for(let j=row*columns;j<Math.min((row+1)*columns,shown);j++){
+        const node=nodes.get(j);
+        if(!node||!tileNote(node))continue;
+        const size=node.getBoundingClientRect().height+gap;
+        if(size>height){height=size;tallest=j}
+      }
+      if(tallest!=null)longest.set(row,tallest);
+      else longest.delete(row);
+    }
+    if(height===(heights.get(row)||step))continue;
+    if(height===step)heights.delete(row);
+    else heights.set(row,height);
+    start=Math.min(start,row);
+  }
+  if(initial)return updateOffsets(state,0);
   if(start>=shown)return;
-  const before=anchor==null?0:tops[anchor];
-  lineOffsets(state,start);
-  for(const [i,node] of nodes)if(i>=start)placeCard(state,node,i);
-  // If an earlier row changed while scrolling backwards, hold the current
-  // movie still instead of jumping by the new review's height.
-  if(before&&before!==tops[anchor])window.scrollTo(0,window.scrollY+tops[anchor]-before);
+  const before=anchor==null?0:tops?tops[anchor]:anchor*step;
+  updateOffsets(state,start);
+  for(const [i,node] of nodes)if(i>=start*columns)placeCard(state,node,i);
+  // An earlier row changing size while scrolling back must not move the
+  // movie at the top of the viewport.
+  if(before&&before!==state.tops[anchor])window.scrollTo(0,window.scrollY+state.tops[anchor]-before);
   state.viewport=gridAnchor(state,window.scrollY);
 }
-function syncCardActions(node,film){
+function syncCardActions(node,film,notes=true){
   const actions=node.lastElementChild.children;
   syncButton(actions[0],film,'save');
   syncButton(actions[1],film,'seen');
   syncButton(actions[2],film,'star');
-  if(!inList())refreshReview(node,film);
+  if(!inList()&&notes)refreshReview(node,film);
 }
 function renderWindow(state,focusIndex=null){
   if(!state?.grid.isConnected)return;
@@ -111,7 +141,7 @@ function renderWindow(state,focusIndex=null){
     state.indexOf.set(node,i);
     next={index:i,node};
   }
-  if(state.tops&&incoming.length)measureLines(state,incoming,focusIndex==null?row:null);
+  if(incoming.length&&(columns===1||collections.length||state.tops))measureRows(state,incoming,focusIndex==null?row:null);
   while(cache.size>columns*24)cache.delete(cache.keys().next().value);
   prepareNextRow(state);
 }
@@ -139,7 +169,8 @@ function sizeWindow(state){
   const columns=stacked?1:parseInt(style.getPropertyValue('--columns'))||style.gridTemplateColumns.split(' ').length;
   const gap=stacked?0:parseFloat(style.rowGap)||0;
   const sample=[...nodes.values()].slice(0,stacked?nodes.size:Math.max(columns,15));
-  const sizes=sample.map(el=>el.getBoundingClientRect().height);
+  // The open button ends after the scores, before any written review.
+  const sizes=sample.map(el=>(stacked?el:el.firstElementChild).getBoundingClientRect().height);
   const height=stacked?Math.min(...sizes):Math.max(...sizes);
   if(!(height>0))return false;
   state.layoutVersion=layoutVersion;
@@ -148,14 +179,15 @@ function sizeWindow(state){
   state.columns=columns;state.step=height+gap;state.gap=gap;
   // Reserve the scroll height before removing rows from normal flow.
   // A layout read with an empty grid would clamp the page back to the top.
+  state.tops=stacked?[0]:null;
+  state.heights=new Map();
+  state.longest=new Map();
   if(stacked){
-    state.tops=[0];
-    state.heights=new Map();
     for(let i=0;i<sample.length;i++){
       if(sizes[i]!==height)state.heights.set(state.indexOf.get(sample[i]),sizes[i]);
     }
-    lineOffsets(state,0);
-  }else grid.style.height=(Math.ceil(shown/columns)*state.step-gap)+'px';
+    updateOffsets(state,0);
+  }else measureRows(state,nodes.keys(),null,true);
   grid.classList.add('windowed');
   for(const [i,node] of nodes)placeCard(state,node,i);
   return true;
@@ -180,8 +212,7 @@ function windowGrid(grid,total,restore){
     gridWindows.set(grid,state);
   }else{
     shown=total;
-    if(state.tops)lineOffsets(state,state.tops.length-1);
-    else grid.style.height=(Math.ceil(shown/state.columns)*state.step-state.gap)+'px';
+    updateOffsets(state,state.tops?state.tops.length-1:0);
   }
   liveGrid=state;
   const index=restore?.anchor?results.indexOf(byKey.get(restore.anchor)):
