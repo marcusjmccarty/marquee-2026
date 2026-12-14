@@ -1,7 +1,7 @@
 'use strict';
 // Keep each catalog, saved view and individual list independent. The session
 // copy also lets two browser tabs browse at different positions.
-const fieldIds=['year','order','months','genre','kind','gross','popular','period','rated','search','unseen','unlisted','art'];
+const fieldIds=['year','order','months','genre','kind','gross','popular','period','rated','search','unseen','unlisted'];
 const navKey='marquee26-browsing-v1';
 let pages=new Map(),saveTimer,restoreId=0;
 function route(){
@@ -65,7 +65,7 @@ function loadFilters(state){
     else if(typeof value==='string'&&(el.type==='search'||[...el.options].some(o=>o.value===value)))el.value=value;
   }
   if(!activeList())$('unlisted').checked=false;
-  if($('year').value&&$('year').value!=='2026')$('kind').value=$('period').value='';
+  if($('year').value&&$('year').value!=='2026')$('period').value='';
 }
 function scrollToState(state){
   let y=state?.y||0;
@@ -106,7 +106,6 @@ function switchView(next,listId=null,historyMove=false){
   keepCatalogGrid();
   view=next;
   selectedListId=inList()?listId:null;
-  if(inList())activateList(listId);
   restorePage();
   if(!historyMove)recordHistory('pushState');
 }
@@ -121,7 +120,7 @@ function initNavigation(){
   if(Array.isArray(data.pages))pages=new Map(data.pages.filter(p=>Array.isArray(p)&&p.length===2));
   const [name,id]=routeParts(history.state?.filmView||data.view);
   if(name==='list'&&collections.some(l=>l.id===id)){
-    view=name;selectedListId=id;activateList(id);
+    view=name;selectedListId=id;
   }else if(['watch','watched','lists'].includes(name))view=name;
   if('scrollRestoration' in history)history.scrollRestoration='manual';
   recordHistory('replaceState');

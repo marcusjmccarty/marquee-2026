@@ -37,9 +37,9 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
   q('#findList').value='Next 4';q('#findList').oninput();
   assert.equal(d.querySelectorAll('.listOption:not([hidden])').length,1);
   q('#findList').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));
-  assert.equal(d.activeElement.dataset.goList,'b4');
-  d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
   assert.equal(d.activeElement.dataset.target,'b4');
+  d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+  assert.equal(d.activeElement.dataset.goList,'b4');
   click('#transferLists');
   assert(q('#loadingTransfer'));
   const script=q('script[src^="transfer.js"]');
@@ -58,11 +58,20 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
   assert.deepEqual(Array.from(alt.rows,r=>r.key),altItems.map(r=>r.key));
   assert.throws(()=>w.decodeList(new URL(w.location.href+'#list=test&films=1234567.21')));
   click('#copyImdb');await tick();
-  assert.match(copied,/^1\. \[link=tt0111161\]The Shawshank Redemption\[\/link\] \(1994\) · 9.5\/10/);
-  assert(!copied.includes('Private'));
-  assert(w.imdbBlocks(Array(800).fill(list.items[0]),true).every(x=>x.length<=10000));
-  q('#imdbSteps details').open=true;await tick();assert.equal(q('#imdbRows a').href,'https://www.imdb.com/title/tt0111161/');
+  assert.equal(copied,shared);
+  assert(!q('#imdbSteps').textContent.includes('Private'));
+  assert.equal(q('#imdbRows a').href,'https://www.imdb.com/title/tt0111161/');
   click('[data-copy-film="1"]');await tick();assert.equal(copied,'tt0068646');
+  assert.equal(q('#imdbProgress').textContent,'0 of 2 checked');
+  click('[data-added="0"]');click('#transferBack');click('#copyImdb');await tick();
+  assert(q('[data-added="0"]').checked&&!q('[data-added="1"]').checked);
+  q('#compareUrl').value='https://www.imdb.com/title/tt0068646/';
+  click('#compareList');await tick();
+  assert.equal(q('#confirmMatches').textContent,'Check off 1 film');
+  assert(!q('[data-added="1"]').checked);
+  click('#confirmMatches');assert.equal(q('#imdbProgress').textContent,'2 of 2 checked');
+  click('#clearChecks');click('#clearChecks');assert.equal(q('#imdbProgress').textContent,'0 of 2 checked');
+  click('#transferBack');assert(q('#shareScores').checked);
   w.navigator.clipboard=undefined;click('#shareLink');await tick();assert.equal(q('#copyFallback').value,shared);
   click('#close');
   w.history.replaceState(null,'',shared);
@@ -87,8 +96,18 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
   for(const url of ['https://imdb.com.evil/list/ls1/','https://imdb.com@other.test/list/ls1/','https://other.test/','https://imdb.com/private','http://127.0.0.1/list/ls123/']){
     await assert.rejects(w.readLink(url));
   }
+  click('#transferBack');click('[data-transfer=export]');q('#exportList').value='0';q('#exportList').onchange();
+  click('#copyImdb');await tick();
+  reader='[movie](https://www.imdb.com/title/tt0111161/)\n[Next](?page=2)\n## Recently viewed\nhttps://www.imdb.com/title/tt0068646/';
+  q('#compareUrl').value='https://imdb.com/list/ls123/?tracking=private';click('#compareList');await tick();
+  assert.equal(requests.at(-1),'https://r.jina.ai/https://www.imdb.com/list/ls123/');
+  assert.equal(q('#confirmMatches').textContent,'Check off 1 film');
+  assert(!q('#compareNext').hidden);
+  reader='[movie](https://www.imdb.com/title/tt0068646/)';
+  click('#compareNext');await tick();assert.equal(q('#confirmMatches').textContent,'Check off 2 films');
+  assert.equal(requests.at(-1),'https://r.jina.ai/https://www.imdb.com/list/ls123/?page=2');
+  click('#transferBack');click('[data-transfer=import]');
   reader='Title: Movies - IMDb\n[1. Matrix](https://www.imdb.com/title/tt0133093/)\n[2. Film](https://www.imdb.com/title/tt0111161/)\n[poster](https://www.imdb.com/title/tt0133093/)\n## Recently viewed\nhttps://www.imdb.com/title/tt0068646/';
-  click('#transferBack');
   q('#importUrl').value='https://m.imdb.com/list/ls123456/?secret=abc&page=2#tracking';
   await w.previewLink();
   assert.equal(requests.at(-1),'https://r.jina.ai/https://www.imdb.com/list/ls123456/?page=2');

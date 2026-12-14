@@ -19,3 +19,13 @@ Records join by IMDb ID (P345). Review scores (P444) must name the source (P447)
 The compact arrays hold Tomatometer, Metascore, Rotten Tomatoes movie slug and Metacritic movie slug, with unused trailing fields omitted. Regenerate the starter grid after updating these files.
 
 Files in catalog/fast are generated gzip-compressed JSON versions of the same catalog and scores. The fast loader retains the original storage keys and divides records by US production credits. The same sources and licenses apply to both representations.
+
+## US theatrical openings
+
+The selective opening index records a single US theatrical date per matched film. It is independent of the American production filter. Domestic box office sources may include Canada. Dates can differ from festival premieres, international debuts or the later wide opening. The index does not show current theater availability. It covers 9,705 catalog entries and has gaps, especially for early and independent films.
+
+The original calendar supplies 2026 wide and limited releases. Reissues, events and carryovers cannot qualify as a new 2026 opening. Older titles are excluded when the original release predates the calendar year by more than one year. Earlier runs are indexed separately, including the original dates of films that returned in 2026.
+
+Historical dates were matched on normalized film title and proximity to the original release. Multiple nearby candidates were excluded. Sources include [domestic movie budgets and grosses](https://github.com/learn-co-curriculum/dsc-phase-2-project-v3), [Box Office Mojo theater counts and releases](https://github.com/AdamCanady/boxofficemojo), [annual domestic charts](https://github.com/PeneLoopy/BUA_400_Demo), [weekend openings](https://github.com/MSeleka/CISC5380-Python-Project), [The Numbers theatrical releases](https://github.com/aarushgoyal06/movieanalyzer), and [domestic sales](https://github.com/nbiish/GVSU-spring2024). Some earlier US productions with reported grosses use [Rotten Tomatoes original release dates](https://github.com/harryroper96/rotten_tomatoes) close to the catalog date when an opening chart was unavailable. These are estimates. Data matches and dates may contain errors.
+
+The script openings.js groups numeric film ordinals by date. When updating the catalog, remap those ordinals by stable film key before publishing. The check.cjs script verifies uniqueness, representative original openings, the 2026 release types and a fingerprint of the indexed keys.

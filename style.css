@@ -72,16 +72,15 @@ kbd{font:550 .79rem 'DM Sans',sans-serif;color:#acacb5;border-radius:4px;border:
 #noLists{margin:6px 18px 18px;color:var(--sub);font-size:.88rem}
 .listTop,.listFoot,#findList{flex:none}
 .listOption button{border-radius:6px;outline-offset:-2px}
-.goList{flex:1;min-height:54px;min-width:0;text-align:left;justify-content:space-between;padding:8px}
-.goList>span{font-size:.94rem;color:#f2f2f4;line-height:1.25;overflow-wrap:anywhere}
-.goList small{display:block;margin-top:3px;color:var(--sub);font-size:.76rem;font-weight:500}
-.goList svg{color:#999;width:14px;transform:rotate(-90deg)}
-.goList:hover span,.current .goList span,.goList:hover svg{color:var(--pop)}
-.selectTarget{font-size:.8rem;width:111px;min-height:40px;flex:none;gap:5px;border:1px solid #ffffff18;background:#ffffff08}
-.selectTarget svg{width:15px;height:15px}
-.selectTarget:disabled{background:#ffda2010;color:var(--pop);border-color:transparent;cursor:default}
-.selectTarget:enabled:hover{background:#ffda2016;color:var(--pop);border-color:#ffda2055}
-.selectTarget:enabled:focus-visible,.goList:focus-visible{outline:2px solid var(--pop)}
+.selectTarget{flex:1;min-height:54px;min-width:0;text-align:left;justify-content:space-between;padding:8px}
+.selectTarget>span{font-size:.94rem;color:#f2f2f4;line-height:1.25;overflow-wrap:anywhere}
+.selectTarget small{display:block;margin-top:3px;color:var(--sub);font-size:.76rem;font-weight:500}
+.selectTarget svg{color:var(--pop);width:16px;height:16px;flex:none}
+.selectTarget:hover span,.current .selectTarget span{color:var(--pop)}
+.selectTarget:hover{background:#ffda2010}
+.goList{font-size:.8rem;min-height:40px;padding:0 10px;flex:none;gap:4px;background:#ffffff09}
+.goList svg{width:14px;height:14px;transform:rotate(-90deg)}
+.selectTarget:focus-visible,.goList:focus-visible{outline:2px solid var(--pop)}
 .listFoot{border-top:1px solid #ffffff17;display:flex;justify-content:space-between;align-items:center}
 .listFoot button{flex:1;min-height:48px;padding:12px 8px;font-size:.85rem;border-radius:0 0 10px 10px}
 #transferLists{border-left:1px solid #ffffff16}
@@ -91,36 +90,27 @@ kbd{font:550 .79rem 'DM Sans',sans-serif;color:#acacb5;border-radius:4px;border:
 #newTarget svg{height:17px;width:17px}
 #settings{width:30px;flex:none}
 #settings svg{width:21px;height:21px}
-#panel{width:min(626px,100%);max-height:calc(100dvh - 78px);overflow:auto;overscroll-behavior:contain;position:absolute;left:0;top:calc(100% + 6px);background:#1c1c1e;color:#fff;border:1px solid #ffffff26;border-radius:11px;box-shadow:0 15px 55px #000b;white-space:normal;scrollbar-width:thin}
+#panel{width:min(570px,100%);max-height:calc(100dvh - 78px);overflow:auto;overscroll-behavior:contain;position:absolute;left:0;top:calc(100% + 6px);background:#1c1c1e;color:#fff;border:1px solid #ffffff26;border-radius:11px;box-shadow:0 15px 55px #000b;white-space:normal;scrollbar-width:thin}
 #panel.personal{width:min(438px,100%)}
 .menuSections{display:none}
-.yearHeading{display:flex;align-items:center;justify-content:space-between}
-#yearJump{background:#141416;border:1px solid #ffffff20;line-height:1.1;border-radius:5px;padding:6px 8px;min-width:0;width:100px;font-size:.8rem;color:white}
-#yearJump::placeholder{color:#aaaab2}
 #noYear{font-size:.81rem;text-align:center;color:var(--sub);margin:18px 0}
-#filterChips{border-top:1px solid #ffffff14;padding:10px 15px;display:flex;gap:6px;flex-wrap:wrap;white-space:normal}
-#filterChips button{font-weight:550;font-size:.8rem;padding:6px 8px;gap:6px;background:#ffda2010;color:#ffe264;border-radius:5px}
-#filterChips button:hover{background:#ffda2020}
-#filterChips svg{width:13px;height:13px}
 #clear:disabled{color:#999;cursor:default}
 .empty .reset{display:block;margin:10px auto}
 @media(max-width:660px){
-  .years{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center}
-  #yearJump{width:100%;font-size:1rem;height:36px}
+  .years{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
   .years #allYears{margin:0;height:36px}
   #yearGrid,#noYear{grid-column:1/-1}
-  #filterChips{padding:8px 12px}
   .menuFoot button{font-size:.85rem}
 }
-.menuBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.94fr) minmax(0,1.38fr);gap:12px;padding:13px}
-.personal .menuBody{grid-template-columns:1fr 1.29fr}
+.menuBody{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,.94fr) minmax(0,1.38fr);gap:12px;padding:13px}
+.personal .menuBody{grid-template-columns:.75fr 1.29fr}
 .menuBody h2{font-size:.945rem;font-weight:770;letter-spacing:-.02em;line-height:26px}
 .row,.menuFoot{justify-content:space-between}
 .menuBody button{font-size:.85rem;font-weight:560;color:#d4d4d6;min-height:30px;border-radius:5px}
 .menuBody button:hover,.menuBody button[aria-pressed=true]{color:var(--pop);background:#ffda2019}
 .menuBody button[aria-pressed=true]{font-weight:750}
 #allYears{width:100%;margin:6px 0 5px;border:1px solid #ffffff1d}
-#yearGrid{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:2px;height:282px;align-content:start;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#55555a transparent;padding:3px 3px 3px 0}
+#yearGrid{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;height:282px;align-content:start;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#55555a transparent;padding:3px 3px 3px 0}
 #yearGrid button{font-variant-numeric:tabular-nums;outline-offset:-2px}
 #yearGrid button[aria-pressed=true]:not(:hover){background:var(--pop);color:#181814}
 #orders{display:grid;gap:2px;grid-template-columns:minmax(0,1fr);margin-top:8px}
@@ -407,7 +397,7 @@ dialog:has(.entry){width:min(500px,94vw)}
   .categories,.refine{padding:0;border:0}
   .menuBody h2{display:none}
   #orders{grid-template-columns:1fr;gap:2px;margin-top:0}
-  #yearGrid{height:min(248px,39dvh);grid-template-columns:repeat(5,minmax(0,1fr))}
+  #yearGrid{height:min(248px,39dvh)}
   .years #allYears{margin:0}
   .fields select{font-size:.88rem}
   .fields label{grid-template-columns:34% minmax(0,1fr)}
@@ -452,14 +442,28 @@ dialog:has(.entry){width:min(500px,94vw)}
 .transfer .exportRow button:hover:not(:disabled),#imdbSteps button:hover{background:#464649;color:var(--pop)}
 .transfer button:disabled{opacity:.5;cursor:default}
 .transfer #linkStatus:not(:empty),.transfer #exportStatus:not(:empty){color:var(--pop);font-size:.85rem;margin-top:9px}
-.transfer #imdbSteps{margin-top:12px;font-size:.9rem}
-.transfer #imdbSteps a{color:var(--pop)}
-.transfer .parts{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
-#imdbRows{padding-left:24px;margin-top:6px;max-height:210px;overflow:auto}
-#imdbRows li{padding-block:6px;border-top:1px solid var(--edge);overflow-wrap:anywhere}
-#imdbSteps button{padding:5px 10px;font-size:.82rem;min-height:32px}
-#imdbRows a{color:white}
-#imdbRows a:visited{color:#c1bec8}
+#imdbSteps{font-size:.91rem}
+#imdbSteps h3{font-weight:650;overflow-wrap:anywhere;margin:10px 0}
+.imdbLinks,.imdbStatus,#imdbPaging{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.imdbLinks a{color:var(--pop);font-size:.85rem;padding-block:4px}
+.imdbStatus,#imdbPaging{justify-content:space-between}
+#imdbSteps button{padding:5px 10px;font-size:.81rem;min-height:34px}
+#imdbRows{position:relative;padding-left:33px;margin:9px 0;max-height:min(37dvh,302px);overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;list-style:decimal}
+#imdbRows li{border-top:1px solid var(--edge)}
+#imdbRows li::marker,#imdbRows small{color:var(--sub);font-variant-numeric:tabular-nums;font-size:.81rem}
+#imdbRows li>div{display:flex;align-items:center;gap:10px;padding:6px 3px}
+#imdbRows a{flex:1;color:#fff;font-weight:600;line-height:1.35;overflow-wrap:anywhere;padding:6px 0}
+#imdbRows input[type=checkbox]{accent-color:var(--pop);width:19px;height:19px;margin:0;cursor:pointer;flex:none}
+#imdbRows input:checked+a{color:var(--sub)}
+#imdbRows a:hover,.imdbLinks a:hover{color:var(--pop);text-decoration:underline}
+#imdbSteps #clearChecks{margin-top:12px;background:none;color:var(--sub);padding-left:0}
+#imdbSteps #compareUrl{min-height:56px;font-size:1rem;margin:8px 0}
+#imdbSteps button:disabled{cursor:default}
+@media(max-width:430px){
+  #imdbRows li>div{gap:7px}
+  #imdbSteps button{padding-inline:8px}
+  .imdbLinks{gap:6px 12px}
+}
 @media(max-width:380px){.transfer .exportRow{gap:6px}}
 .transfer .sample{max-height:9em;overflow:auto;padding-left:32px;scrollbar-width:thin}
 .transfer #versions[open]{padding-bottom:10px}

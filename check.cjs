@@ -86,3 +86,23 @@ assert.equal(rtCount,23264);assert.equal(mcCount,10557);
 assert.equal(catalog.find(f=>f.id==='tt0111161').m,82);
 assert.equal(catalog.find(f=>f.id==='tt0068646').r,97);
 console.log({rtCount,mcCount});
+
+// The opening table is tied to catalog ordinals. Catch reordering or a
+// changed title key before its opening can end up on another movie.
+require('./catalog/openings.js');
+const openings=new Map();
+for(const [date,ids] of Object.entries(window.US_OPENINGS)){
+  assert.equal(new Date(date).toISOString().slice(0,10),date);
+  for(const n of ids){
+    assert(catalog[n]&&!openings.has(n));
+    if(date.startsWith('2026'))assert(['Wide','Limited'].includes(catalog[n].k)&&catalog[n].us===date);
+    openings.set(n,date);
+  }
+}
+assert.equal(openings.size,9705);
+const fingerprint=[...openings.keys()].sort((a,b)=>a-b).map(n=>n+':'+catalog[n].key).join('\n');
+assert.equal(require('node:crypto').createHash('sha256').update(fingerprint).digest('hex'),'9ca37a2a5b033c05fc51d22d92e70794d8dfa909630e2e246dbf1c738aa83eb2');
+for(const [id,date] of Object.entries({tt0088763:'1985-07-03',tt0137523:'1999-10-15',tt0120737:'2001-12-19',tt0167261:'2002-12-18',tt0167260:'2003-12-17',tt12042730:'2026-03-20'})){
+  assert.equal(openings.get(catalog.find(f=>f.id===id).n),date);
+}
+console.log('Checked '+openings.size+' distinct US theatrical openings');

@@ -1,6 +1,5 @@
 'use strict';
-// The current page and the star destination are separate. Opening a list
-// selects it, and leaving the list keeps that destination while browsing.
+// Opening a list never silently redirects stars from the chosen destination.
 let collections=[],selectedListId=null,activeId=null;
 let entries=new Map(),starred=new Set();
 const inList=()=>view==='list';
@@ -15,7 +14,7 @@ function activateList(id,persist=true){
   if(persist)put('activeList',activeId);
   const label=activeList()?.name;
   $('targetName').textContent=label||'My List';
-  $('targetList').setAttribute('aria-label',label?'Open '+label:'Open my lists');
+  $('targetList').setAttribute('aria-label',label?'My lists · Active list is '+label:'Open my lists');
 }
 function readCollections(){
   const lists=get('lists',[]);
@@ -32,7 +31,7 @@ function readCollections(){
     }
     if(collections.some(l=>l.id===id))put('convertedPicks',true);
   }
-  activateList(currentList()?.id||activeId||get('activeList',null),false);
+  activateList(activeId||get('activeList',null),false);
 }
 function closeListMenu(focus=false){
   if($('listPanel').hidden)return;
@@ -56,14 +55,16 @@ function chooseTarget(){
   $('noLists').hidden=true;
   $('listOptions').innerHTML=collections.length?collections.map(l=>{
     const name=esc(l.name),id=esc(l.id),current=activeId===l.id;
-    const action='<button class="selectTarget" data-target="'+id+'" aria-pressed="'+current+'" aria-label="'+(current?'Stars go to ':'Send stars to ')+name+'" '+(current?'disabled':'')+'>'+icon(current?'checked':'star')+(current?'Active':'Use for stars')+'</button>';
-    return '<div class="listOption'+(current?' current':'')+'"><button class="goList" data-go-list="'+id+'" aria-label="Open '+name+'"><span>'+name+'<small>'+amount(l.items.length)+(current&&inList()?' · Open':'')+'</small></span>'+icon('down')+'</button>'+(inList()?'':action)+'</div>';
+    return '<div class="listOption'+(current?' current':'')+'">'+
+      '<button class="selectTarget" data-target="'+id+'" aria-pressed="'+current+'" aria-label="'+(current?'Active list, ':'Make active, ')+name+'">'+
+      '<span>'+name+'<small>'+amount(l.items.length)+(current?' · Active':'')+'</small></span>'+(current?icon('checked'):'')+'</button>'+
+      '<button class="goList" data-go-list="'+id+'" aria-label="Go to list, '+name+'">Go to list'+icon('down')+'</button></div>';
   }).join(''):'<p>Start a list, then use the star on a poster to add a film.</p>';
   $('listPanel').hidden=false;
   $('listToggle').setAttribute('aria-expanded','true');
   positionListMenu();
   const options=$('listOptions');
-  const active=options.querySelector('.current .goList');
+  const active=options.querySelector('.current .selectTarget');
   options.scrollTop=active?Math.max(0,active.parentElement.offsetTop-options.clientHeight/3):0;
 }
 // Leave transfer code off the critical path. Load only after an explicit
@@ -73,7 +74,7 @@ function loadTransfers(){
   if(typeof transferHome==='function')return Promise.resolve();
   if(!transferLoader)transferLoader=new Promise((resolve,reject)=>{
     const el=document.createElement('script');
-    el.src='transfer.js?v=11';
+    el.src='transfer.js?v=13';
     el.onload=resolve;
     el.onerror=()=>{transferLoader=null;el.remove();reject(Error('Transfer tools unavailable.'))};
     document.head.append(el);
@@ -115,10 +116,10 @@ function initListMenu(){
     if(!rows.length)return;
     const idx=rows.indexOf(focused);
     const next=e.key==='ArrowUp'?Math.max(0,idx-1):e.key==='ArrowDown'?Math.min(rows.length-1,idx+1):idx;
-    const action=e.key==='ArrowRight'||(e.key!=='ArrowLeft'&&e.target.matches('.selectTarget'));
+    const action=e.key==='ArrowRight'||(e.key!=='ArrowLeft'&&e.target.matches('.goList'));
     e.preventDefault();
     const row=rows[next];
-    (action&&row.querySelector('.selectTarget:enabled')||row.querySelector('.goList')).focus();
+    row.querySelector(action?'.goList':'.selectTarget').focus();
   };
   $('listOptions').onclick=e=>{
     const b=e.target.closest('button');
@@ -127,7 +128,7 @@ function initListMenu(){
     if(b.dataset.goList)openList(b.dataset.goList);
     else if(b.dataset.target&&b.dataset.target!==activeId){
       setTarget(b.dataset.target);
-      if(!inList()&&activeList())tell('Stars add to '+activeList().name,'Open',()=>openList(activeId));
+      if(activeList())tell('Stars add to '+activeList().name,'Go to list',()=>openList(activeId));
     }
   };
   $('newTarget').onclick=()=>{closeListMenu(true);filmListForm(false,{})};
@@ -136,7 +137,6 @@ function initListMenu(){
 
 }
 function setTarget(id){
-  if(inList()&&id!==selectedListId)return openList(id);
   activateList(id);
   if(inList()||view==='lists'||$('unlisted').checked)return render(true);
   $('unlisted').parentElement.hidden=!activeList();
@@ -263,9 +263,10 @@ function filmListForm(edit=false,quick=null){
     if(film)next.items.push({key:film.key,review:'',rating:0});
     if(!replaceList(next))return;
     $('detail').close();
-    if(edit||quick){
+    if(edit)return render(true);
+    if(quick){
       setTarget(next.id);
-      if(!edit)tell((film?'Added to ':'Active list · ')+name,'View list',()=>openList(next.id));
+      tell((film?'Added to ':'Active list · ')+name,'View list',()=>openList(next.id));
     }else{
       activateList(next.id);
       browseForList();
@@ -285,13 +286,14 @@ function filmListForm(edit=false,quick=null){
   };
 }
 function browseForList(){
-  const l=activeList();
+  const l=currentList()||activeList();
+  if(l&&l.id!==activeId)activateList(l.id);
   switchView('all');
   tell('Star films to add to '+l.name,'View list',()=>openList(l.id));
 }
 function reviewFilm(n,direct=false){
   const f=calendar[n];
-  const target=activeList();
+  const target=currentList()||activeList();
   const options=collections.map(l=>'<option value="'+esc(l.id)+'" '+(target?.id===l.id?'selected':'')+'>'+esc(l.name)+(l.items.some(i=>i.key===f.key)?'  ✓':'')+'</option>').join('');
 
   show('<form class="copy entry" id="reviewForm"><h2 id="dt">'+esc(f.t)+'</h2>'+
@@ -339,7 +341,7 @@ function reviewFilm(n,direct=false){
     else items[index]=next;
     if(!replaceList({...l,items}))return;
     $('detail').close();
-    if(!inList())activateList(l.id);
+    if(!inList()||!previous)activateList(l.id);
     render(true);
     tell('Saved to '+l.name,'View list',()=>openList(l.id));
   };

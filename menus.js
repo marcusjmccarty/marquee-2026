@@ -6,10 +6,10 @@ function initMenus(){
   const pairs=[
     {pair:$('catalogMenu'),label:$('all'),toggle:$('filters'),body:$('panel'),
       open:()=>{closeListMenu();panel(true)},close:()=>panel(false),
-      first:()=>$('yearJump')},
+      first:()=>$('year').value&&$('yearGrid').querySelector('[aria-pressed=true]')||$('allYears')},
     {pair:$('listMenu'),label:$('targetList'),toggle:$('listToggle'),body:$('listPanel'),
       open:chooseTarget,close:()=>closeListMenu(),
-      first:()=>$('findList').hidden?$('listOptions').querySelector('.current .goList')||$('newTarget'):$('findList')}
+      first:()=>$('findList').hidden?$('listOptions').querySelector('.current .selectTarget')||$('newTarget'):$('findList')}
   ];
   function cancel(){clearTimeout(enterTimer);clearTimeout(leaveTimer)}
   function dismiss(){cancel();hovered=null;for(const item of pairs)item.close()}
@@ -56,12 +56,9 @@ function initMenus(){
       if(e.target.closest('select,input[type=search]')){cancel();hovered=null}
     });
     label.onclick=()=>{
-      const same=label===$('all')?view==='all':inList()||(!activeId&&view==='lists');
-      if(same)return toggle(item);
+      if(label===$('all')&&view==='all')return toggle(item);
       dismiss();
-      if(label===$('all'))switchView('all');
-      else if(activeId)openList(activeId);
-      else switchView('lists');
+      switchView(label===$('all')?'all':'lists');
     };
   }
   document.addEventListener('focusin',e=>{
@@ -77,23 +74,9 @@ function initMenus(){
     if(!e.target.closest('#catalogMenu,#panel,#listMenu,#listPanel'))dismiss();
   });
   window.addEventListener('blur',()=>{cancel();if(hovered)hovered.close();hovered=null});
-  // A phone lays out five years per row and desktop uses three. The old
-  // scroll offset points to a different decade after crossing this boundary.
-  window.matchMedia?.('(max-width:660px)')?.addEventListener?.('change',()=>{
-    if($('panel').hidden||!$('year').value||$('yearJump').value)return;
-    requestAnimationFrame(()=>{if(!$('panel').hidden)jumpTo($('year').value)});
-  });
-  $('yearJump').oninput=searchYears;
-  $('yearJump').onkeydown=e=>{
-    if(e.key!=='Enter')return;
-    e.preventDefault();
-    const matches=$('yearGrid').querySelectorAll('button:not([hidden])');
-    if(matches.length===1)matches[0].click();
-    else matches[0]?.focus();
-  };
   $('yearGrid').onkeydown=e=>{
     const grid=$('yearGrid'),buttons=[...grid.querySelectorAll('button:not([hidden])')];
-    const cols=getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+    const cols=2;
     const i=buttons.indexOf(e.target);
     const pos={ArrowRight:i+1,ArrowLeft:i-1,ArrowUp:i-cols,ArrowDown:i+cols,Home:0,End:buttons.length-1}[e.key];
     if(!Number.isInteger(pos))return;
@@ -102,23 +85,16 @@ function initMenus(){
     if(next){e.target.tabIndex=-1;next.tabIndex=0;next.focus()}
   };
 }
-function searchYears(){
-  const grid=$('yearGrid'),field=$('yearJump');
-  const value=field.value=field.value.replace(/\D/g,'').slice(0,4);
-  let count=0;
-  for(const b of grid.children){
-    b.hidden=!b.dataset.year.startsWith(value);
-    if(!b.hidden)count++;
-  }
-  $('noYear').textContent=value?'No matching year':'No years yet';
-  $('noYear').hidden=!!count;
-  grid.hidden=!count;
-  const active=grid.querySelector('button[aria-pressed=true]:not([hidden])')||grid.querySelector('button:not([hidden])');
+function syncYears(){
+  const grid=$('yearGrid');
+  const active=grid.querySelector('[aria-pressed=true]')||grid.firstElementChild;
+  $('noYear').hidden=!!active;
+  grid.hidden=!active;
   const last=grid.querySelector('[tabindex="0"]');
   if(last&&last!==active)last.tabIndex=-1;
   if(active)active.tabIndex=0;
   grid.scrollTop=0;
-  if(!value&&$('year').value)jumpTo($('year').value);
+  if($('year').value)jumpTo($('year').value);
 }
 function filterState(year,sort,filterCount){
   $('all').setAttribute('aria-pressed',view==='all');
@@ -127,35 +103,17 @@ function filterState(year,sort,filterCount){
   for(const b of $('views').querySelectorAll('button[data-view]'))b.setAttribute('aria-pressed',b.dataset.view===view);
   const overview=view==='lists';
   $('filters').setAttribute('aria-label',overview?'Browse films':'Filter '+(view==='watch'?'Watchlist':view==='watched'?'Watched':inList()?currentList().name:'films'));
-  const selected=[];
-  if(year)selected.push(['year',year]);
-  if(sort!=='top'&&sort!=='rank')selected.push(['order',$('order').selectedOptions[0].textContent]);
-  for(const id of ['genre','months','gross','popular','rated','period','kind','unseen','art','unlisted']){
-    const el=$(id);
-    if(el.parentElement.hidden)continue;
-    if(el.type==='checkbox'){
-      if(el.checked)selected.push([id,el.parentElement.textContent.trim()]);
-    }else if(el.selectedIndex>0){
-      const text=el.selectedOptions[0].textContent;
-      selected.push([id,id==='popular'?'Popular '+text:id==='kind'?'US 2026 · '+text:text]);
-    }
-  }
-  $('active').textContent=filterCount+(sort!=='rank'&&sort!=='top'?1:0)||'';
-  const chips=$('filterChips'),key=JSON.stringify(selected);
-  if(chips.dataset.state!==key){
-    chips.dataset.state=key;
-    chips.hidden=!selected.length;
-    chips.innerHTML=selected.map(([id,text])=>'<button data-clear-field="'+id+'" aria-label="Remove '+esc(text)+'">'+esc(text)+icon('cross')+'</button>').join('');
-  }
-  $('clear').disabled=!selected.length;
+  const count=filterCount+(sort!=='rank'&&sort!=='top'?1:0);
+  $('active').textContent=count||'';
+  $('clear').disabled=!year&&!count;
 }
 function resetFilters(){
   const query=$('search').value;
   clear();
   $('search').value=query;
   $('order').value='top';
-  $('yearJump').value='';
-  searchYears();
+  fillYears();
+  syncYears();
   applyFilterChange();
 }
 

@@ -11,8 +11,8 @@
 <link rel="dns-prefetch" href="https://images.metahub.space">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&amp;family=DM+Sans:wght@400..1000&amp;display=swap">
-<link rel="stylesheet" href="style.css?v=11">
-<script defer src="start.js?v=12"></script>
+<link rel="stylesheet" href="style.css?v=13">
+<script defer src="start.js?v=13"></script>
 <template id="catalogFiles">
 <script src="merge.js?v=11"></script>
 <script src="films.js?v=3"></script>
@@ -40,6 +40,7 @@
 <script src="catalog/scores1.js"></script>
 <script src="catalog/scores2.js"></script>
 </template>
+<script defer src="catalog/openings.js?v=13"></script>
 <script defer src="finish.js?v=11"></script>
 
 </head>
@@ -75,7 +76,7 @@
       </div>
     </nav>
     <section id="listPanel" aria-label="My lists" hidden>
-      <div class="listTop"><h2>My lists</h2><button id="lists" data-view="lists">View all <span aria-hidden="true">→</span></button></div>
+      <div class="listTop"><h2>Choose active list</h2><button id="lists" data-view="lists">View all <span aria-hidden="true">→</span></button></div>
       <input id="findList" type="search" aria-label="Search my lists" autocomplete="off" placeholder="Find a list" hidden>
       <div id="listOptions"></div>
       <p id="noLists" hidden>No matching lists</p>
@@ -93,10 +94,10 @@
       </div>
       <div class="menuBody">
         <section class="years">
-          <div class="yearHeading"><h2>Year</h2><input type="search" id="yearJump" placeholder="Find year" aria-label="Find a release year" inputmode="numeric" maxlength="4" autocomplete="off"></div>
+          <h2>Year</h2>
           <input id="year" type="hidden">
           <button data-year="" id="allYears">All Years</button>
-          <div id="yearGrid" role="group" aria-label="Years"></div><p hidden id="noYear">No matching year</p>
+          <div id="yearGrid" role="group" aria-label="Years"></div><p hidden id="noYear">No years yet</p>
         </section>
         <section class="categories" id="categories">
           <h2>Categories</h2>
@@ -114,14 +115,12 @@
       <label>Popularity<select id="popular"><option value="">Any rank</option><option value="100">Top 100</option><option value="500">Top 500</option><option value="1000">Top 1,000</option></select></label>
       <label>Scores<select id="rated"><option value="">Any score</option><option value="all">All 3 scores</option><option value="i">IMDb 7.0+</option><option value="r">RT 80%+</option><option value="m">MC 75+</option></select></label>
       <label>Status<select id="period"><option value="">All releases</option><option value="out">Released</option><option value="soon">Upcoming</option></select></label>
-      <label>US 2026<select id="kind" title="2026 US and Canadian theater calendar"><option value="">Any release</option><option value="calendar">In theaters</option><option value="Wide">Wide</option><option value="Limited">Limited</option><option value="Reissue">Reissues</option><option value="Event">Events</option><option value="Carryover">Carryovers</option></select></label>
+      <label>US release<select id="kind" title="Original US theatrical openings only. Historical coverage is partial."><option value="">All formats</option><option value="calendar">In theaters</option></select></label>
       <label class="check"><input type="checkbox" id="unseen"> Hide watched films</label>
-      <label class="check"><input type="checkbox" id="art"> Has a poster</label>
       <label class="check"><input type="checkbox" id="unlisted"> Hide films on active list</label>
           </div>
         </section>
       </div>
-      <div id="filterChips" aria-label="Remove individual filters" hidden></div>
       <div class="menuFoot">
         <button class="reset" id="clear">Reset filters</button>
         <button class="primary" id="apply">Show films</button>

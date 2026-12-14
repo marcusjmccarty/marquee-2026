@@ -48,7 +48,7 @@ set('#year','2026');set('#order','gross');console.log('2026',titles().slice(0,5)
 set('#year','2025');assert.equal(titles()[0],'Ne Zha 2');set('#year','1999');assert(titles().includes('The Matrix'));
 set('#order','best');assert.equal(q('#apply').textContent,'Show 250 films');assert.equal(q('#year').value,'1999');assert(qq('.stamp').every(t=>t.dateTime.startsWith('1999')));
 set('#order','pop');console.log('Popular',titles().slice(0,5));set('#popular','100');assert.equal(q('#apply').textContent,'Show 100 films');
-act('#clear');set('#order','gross');set('#gross','1000000000');console.log('Billion',q('#apply').textContent,titles().slice(0,5));act('#clear');set('#kind','calendar');assert.equal(q('#apply').textContent,'Show 1,429 films');set('#months','1');set('#order','date');console.log('Jan',titles().slice(0,4));act('#clear');act('.open');assert.ok(q('#detail').open);act('#inside [data-seen]');act('#inside [data-save]');act('#close');assert(!q('#detail').open);
+act('#clear');set('#order','gross');set('#gross','1000000000');console.log('Billion',q('#apply').textContent,titles().slice(0,5));act('#clear');set('#kind','calendar');assert.equal(q('#apply').textContent,'Show 9,705 films');set('#months','1');set('#order','date');console.log('Jan',titles().slice(0,4));act('#clear');act('.open');assert.ok(q('#detail').open);act('#inside [data-seen]');act('#inside [data-save]');act('#close');assert(!q('#detail').open);
 set('#year','1888');assert(titles().includes('Roundhay Garden Scene'));act('#clear');
 act('#filters');assert(!q('#panel').hidden);
 act('[data-year="2026"]');assert.equal(q('#yearText').textContent,'2026');act('[data-order="gross"]');act('#apply');assert.equal(titles()[0],'Spider-Man: Brand New Day');
@@ -81,6 +81,7 @@ act('#listToggle');assert(!q('#listPanel').hidden);act('.listOption:nth-child(2)
 act('.star');assert.equal(pressed('.star'),'true');act('.star');assert.equal(pressed('.star'),'false');
 act('#listToggle');act('[data-target]');assert.equal(pressed('.star'),'true');act('.star');
 act('#listToggle');act('#lists');assert.equal(qq('[data-list]').length,2);act('.collection:nth-child(2)');assert(q('.film:nth-child(2) .review').textContent.includes('Loved this!'));
+act('#listToggle');act('.listOption:nth-child(2) [data-target]');
 act('.film:nth-child(2) .star');act('#keepFilm');assert.equal(titles().length,2);
 act('.film:nth-child(2) .star');act('#confirmRemove');assert.equal(titles().length,1);act('#toast button');
 assert(q('.film:nth-child(2) .review').textContent.includes('Loved this!'));

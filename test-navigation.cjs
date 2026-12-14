@@ -89,7 +89,7 @@ assert(b.q('#detail').open);
 assert.equal(b.q('#notes').value,'Test\nsaved');
 b.click('#saveEntry');
 const c=launch(b.close(),4);
-assert.equal(c.q('#targetName').textContent,'B');
+assert.equal(c.q('#targetName').textContent,'A');assert.equal(c.q('.listHead h2').textContent,'B');
 assert.equal(c.w.scrollY,2500);
 assert.equal(c.q('.review').textContent,'8/10 Test\nsaved');
 c.click('#listToggle');c.click('#lists');assert.equal(c.qq('[data-list]').length,2);

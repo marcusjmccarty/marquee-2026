@@ -629,53 +629,137 @@ async function copyOutput(value,message){
     fallback.select();
   }
 }
-function imdbBlocks(items,ratings){
-  const blocks=[''];
-  for(const [i,item] of items.entries()){
-    const f=byKey.get(item.key);
-    if(!f)throw Error('Could not find all the movies. A backup keeps every entry.');
-    const name=f.t.replace(/[\[\]\r\n]/g,' ').trim();
-    const title=imdbId.test(f.id)?'[link='+f.id+']'+name+'[/link]':name;
-    const line=(i+1)+'. '+title+' ('+f.year+')'+(ratings&&item.rating?' · '+item.rating+'/10':'');
-    if(blocks.at(-1).length+line.length+2>9800)blocks.push('');
-    blocks[blocks.length-1]+=(blocks.at(-1)?'\r\n':'')+line;
-  }
-  return blocks;
-}
-function sendToImdb(items,ratings){
-  const parts=imdbBlocks(items,ratings),panel=$('imdbSteps');
-  panel.hidden=false;
-  panel.innerHTML='<a href="https://www.imdb.com/list/create/" target="_blank" rel="noopener noreferrer">Create an IMDb list ↗</a>'+
-    '<p class="fine">Paste into Description for a linked ranking. To add actual entries, use the editor to add each film below.</p>'+
-    (parts.length>1?'<p class="fine">This ranking needs '+parts.length+' descriptions. Copy each part to a separate list.</p><div class="parts">'+
-      parts.map((_,i)=>'<button data-part="'+i+'">Copy part '+(i+1)+'</button>').join('')+'</div>':'')+
-    '<details><summary>Add individual movies</summary><ol id="imdbRows"></ol></details>';
-  const rows=$('imdbRows');
-  let shown=0;
-  function more(){
-    const start=shown;
-    shown=Math.min(start+40,items.length);
-    rows.insertAdjacentHTML('beforeend',items.slice(start,shown).map(({key},i)=>{
-      const f=byKey.get(key),known=imdbId.test(f.id);
-      const href=known?'https://www.imdb.com/title/'+f.id+'/':'https://www.imdb.com/find/?s=tt&q='+encodeURIComponent(f.t+' '+f.year);
-      return '<li><a target="_blank" rel="noopener noreferrer" href="'+esc(href)+'">'+esc(f.t)+' ('+f.year+') ↗</a> '+
-        '<button data-copy-film="'+(i+start)+'">'+(known?'Copy ID':'Copy title')+'</button></li>';
-    }).join(''));
-    if(shown<items.length)rows.insertAdjacentHTML('afterend','<button id="moreImdb">Show more</button>');
-  }
-  panel.querySelector('details').ontoggle=e=>{if(e.target.open&&!shown)more()};
-  panel.onclick=e=>{
-    const b=e.target.closest('button');
-    if(!b)return;
-    if(b.id==='moreImdb'){b.remove();more();return}
-    if(b.hasAttribute('data-part'))copyOutput(parts[+b.dataset.part],'Part '+(+b.dataset.part+1)+' copied.');
-    if(b.hasAttribute('data-copy-film')){
-      const f=byKey.get(items[+b.dataset.copyFilm].key);
-      copyOutput(imdbId.test(f.id)?f.id:f.t,'Copied for '+f.t+'.');
-      b.textContent='Copy again';
-    }
+// A checklist records explicit confirmations. Opening a title or copying
+// its ID never implies that IMDb has added the film.
+function sendToImdb(){
+  const {name,items,id}=exportSelection(),selection=$('exportList').value;
+  const ratings=$('shareScores').checked;
+  const films=items.map(item=>byKey.get(item.key));
+  if(films.some(f=>!f))throw Error('Some films are unavailable. A backup preserves every entry.');
+  const storageKey='imdb-progress-'+(id?'list-'+id:selection);
+  const keys=new Set(items.map(item=>item.key));
+  const done=new Set(readList(storageKey).filter(key=>keys.has(key)));
+  const address=f=>imdbId.test(f.id)?'https://www.imdb.com/title/'+f.id+'/':
+    'https://www.imdb.com/find/?s=tt&q='+encodeURIComponent(f.t+' '+f.year);
+  transferFrame('Add to IMDb','<section id="imdbSteps">'+
+    '<h3>'+esc(name)+'</h3><div class="imdbLinks">'+
+    '<a href="https://www.imdb.com/profile/lists" target="_blank" rel="noopener noreferrer">Your IMDb lists ↗</a>'+
+    '<a href="https://www.imdb.com/list/create" target="_blank" rel="noopener noreferrer">Create a list ↗</a></div>'+
+    '<p>Open a title, add it to your list on IMDb, then check it off here. Progress stays in this browser.</p>'+
+    '<div class="imdbStatus"><strong id="imdbProgress" role="status"></strong><button id="nextTitle">Next unchecked</button></div>'+
+    '<ol id="imdbRows"></ol><div id="imdbPaging"><button id="imdbPrev">Previous</button><span id="imdbRange"></span><button id="imdbNext">Next</button></div>'+
+    '<div role="status" id="exportStatus"></div><textarea id="copyFallback" aria-label="Text to copy" readonly hidden></textarea>'+
+    '<details id="imdbCompare"><summary>Check against an existing IMDb list</summary>'+
+    '<form><p>Paste a public IMDb list URL to check one page via Jina Reader. For a private list, paste movie links to compare locally.</p>'+
+    '<textarea aria-label="IMDb list URL or title links" id="compareUrl" rows="2" required placeholder="https://www.imdb.com/list/ls…"></textarea>'+
+    '<button id="compareList">Check matches</button> <button type="button" hidden id="compareNext">Check next page</button></form>'+
+    '<p id="compareStatus" role="status"></p><button hidden id="confirmMatches"></button></details>'+
+    '<button id="clearChecks">Reset checklist</button></section>');
+  $('transferBack').onclick=()=>{
+    transferHome('','export',transferDraft);
+    $('exportList').value=selection;
+    $('exportList').onchange();
+    $('shareScores').checked=ratings;
+    $('copyImdb').focus({preventScroll:true});
   };
-  return copyOutput(parts[0],(parts.length>1?'Part 1':'IMDb description')+' copied.');
+  const rows=$('imdbRows'),pageSize=30;
+  let start=0,reset=false;
+  function status(save=false){
+    if(save&&!put(storageKey,[...done]))$('transferError').textContent='Progress could not be saved on this device.';
+    $('imdbProgress').textContent=done.size+' of '+items.length+' checked';
+    $('nextTitle').disabled=done.size===items.length;
+    $('clearChecks').hidden=!done.size;
+    $('clearChecks').textContent='Reset checklist';
+    reset=false;
+  }
+  function draw(){
+    const limit=Math.min(items.length,start+pageSize);
+    rows.start=start+1;
+    rows.innerHTML=films.slice(start,limit).map((f,i)=>{
+      const n=start+i,known=imdbId.test(f.id);
+      return '<li><div><input type="checkbox" data-added="'+n+'" aria-label="Added '+esc(f.t)+' on IMDb" '+(done.has(f.key)?'checked':'')+'>'+
+        '<a target="_blank" rel="noopener noreferrer" href="'+esc(address(f))+'">'+esc(f.t)+' <small>('+esc(f.year)+')'+(known?'':' · Search')+' ↗</small></a>'+
+        '<button data-copy-film="'+n+'" aria-label="Copy '+(known?'IMDb ID':'title')+' for '+esc(f.t)+'">'+(known?'Copy ID':'Copy title')+'</button></div></li>';
+    }).join('');
+    rows.scrollTop=0;
+    $('imdbPaging').hidden=items.length<=pageSize;
+    $('imdbRange').textContent=(start+1)+'–'+limit+' of '+items.length;
+    $('imdbPrev').disabled=!start;
+    $('imdbNext').disabled=limit>=items.length;
+  }
+  function resume(focus){
+    const index=Math.max(0,items.findIndex(item=>!done.has(item.key)));
+    start=Math.floor(index/pageSize)*pageSize;
+    draw();
+    const target=rows.children[index-start];
+    rows.scrollTop=target.offsetTop;
+    if(focus)target.querySelector('a').focus({preventScroll:true});
+  }
+  $('imdbNext').onclick=()=>{start+=pageSize;draw()};
+  $('imdbPrev').onclick=()=>{start-=pageSize;draw()};
+  $('nextTitle').onclick=()=>resume(true);
+  rows.onchange=e=>{
+    const item=items[e.target.dataset.added];
+    if(!item)return;
+    if(e.target.checked)done.add(item.key);else done.delete(item.key);
+    status(true);
+  };
+  rows.onclick=e=>{
+    const b=e.target.closest('[data-copy-film]');
+    if(!b)return;
+    const f=films[b.dataset.copyFilm];
+    copyOutput(imdbId.test(f.id)?f.id:f.t,'Copied for '+f.t+'.');
+  };
+  $('clearChecks').onclick=()=>{
+    if(!reset){reset=true;$('clearChecks').textContent='Confirm reset';return}
+    done.clear();status(true);resume(false);
+  };
+  status();resume(false);
+
+  // Match by IMDb title ID only. Only the normalized public list URL leaves
+  // the browser, and a match is a suggestion until the user accepts it.
+  const field=$('compareUrl'),message=$('compareStatus'),submit=$('compareList');
+  const next=$('compareNext'),confirm=$('confirmMatches');
+  let matches=new Set(),nextPage,controller;
+  function clearCompare(){
+    matches.clear();message.textContent='';confirm.hidden=next.hidden=true;nextPage=null;
+  }
+  field.oninput=clearCompare;
+  const cancel=()=>controller?.abort();
+  async function compare(another=false){
+    if(submit.disabled)return;
+    if(!another)clearCompare();
+    const text=field.value.trim(),page=another?nextPage:pastedPage(text);
+    if(page&&page.name!=='IMDb'){message.textContent='Use an IMDb list or IMDb movie links.';return}
+    controller=new AbortController();
+    const timer=setTimeout(cancel,15000),dialog=$('detail');
+    dialog.addEventListener('close',cancel);
+    submit.disabled=next.disabled=confirm.disabled=field.readOnly=true;
+    message.textContent='Checking IMDb IDs…';
+    try{
+      const data=page?await readPublicPage(page,controller.signal):{rows:movieLinks(text)};
+      if(!field.isConnected||!dialog.open)return;
+      const ids=new Set(data.rows.map(r=>r.imdb).filter(Boolean));
+      if(!ids.size)throw Error('Paste a public IMDb list URL or links to the films on IMDb.');
+      for(const f of films)if(ids.has(f.id)&&!done.has(f.key))matches.add(f.key);
+      nextPage=data.more?.page;
+      next.hidden=!nextPage;
+      message.textContent=matches.size+' unchecked '+(matches.size===1?'film matches':'films match')+' the links read so far.';
+      confirm.hidden=!matches.size;
+      confirm.textContent='Check off '+amount(matches.size);
+    }catch(e){message.textContent=page?'Couldn’t read the page. Paste the IMDb movie links instead.':e.message}
+    finally{
+      clearTimeout(timer);dialog.removeEventListener('close',cancel);
+      submit.disabled=next.disabled=confirm.disabled=field.readOnly=false;
+    }
+  }
+  submit.form.onsubmit=e=>{e.preventDefault();compare()};
+  next.onclick=()=>compare(true);
+  confirm.onclick=()=>{
+    for(const key of matches)done.add(key);
+    matches.clear();confirm.hidden=true;message.textContent='Matched films checked off.';
+    status(true);resume(false);
+  };
 }
 function titleLines(items,ratings){
   return items.map(({key,rating},i)=>{
@@ -703,8 +787,8 @@ function transferHome(shared='',tab='import',draft=''){
       '<option value="watch">Watchlist · '+saved.size+'</option><option value="watched">Watched · '+seen.size+'</option></select></label>'+
       '<label class="alsoSeen" id="ratingOption"><input id="shareScores" type="checkbox"> Include my ratings when copying</label>'+
       '<button class="primary" id="shareLink">Copy list link</button><p class="fine" id="shareHint"></p>'+
-      '<div class="exportRow"><button id="copyTitles">Copy as text</button><button id="copyImdb">Copy for IMDb</button></div>'+
-      '<div role="status" id="exportStatus"></div><textarea id="copyFallback" aria-label="Text to copy" readonly hidden></textarea><div id="imdbSteps" hidden></div>'+
+      '<div class="exportRow"><button id="copyTitles">Copy as text</button><button id="copyImdb">Add to IMDb</button></div>'+
+      '<div role="status" id="exportStatus"></div><textarea id="copyFallback" aria-label="Text to copy" readonly hidden></textarea>'+
       '<details id="fileTools"><summary>Download a spreadsheet</summary>'+
       '<div class="csvRow"><select id="csvStyle" aria-label="CSV format"><option value="exact">Full CSV</option><option value="letterboxd">Letterboxd CSV</option><option value="imdb">IMDb-style CSV</option></select>'+
       '<button id="exportCsv">Download CSV</button></div><p class="fine" id="formatHint"></p></details></section>'+
@@ -755,10 +839,11 @@ function transferHome(shared='',tab='import',draft=''){
     }
   };
   describePaste();
-  if(view==='watch'||view==='watched')picker.value=view;
+  if(inList())picker.value=String(collections.indexOf(currentList()));
+  else if(view==='watch'||view==='watched')picker.value=view;
   else if(!collections.length&&!saved.size&&seen.size)picker.value='watched';
   function resetOutput(){
-    $('imdbSteps').hidden=$('copyFallback').hidden=true;
+    $('copyFallback').hidden=true;
     $('exportStatus').textContent='';
   }
   ratings.onchange=resetOutput;
@@ -783,7 +868,7 @@ function transferHome(shared='',tab='import',draft=''){
         status.textContent='';
       }
       if(b===plain)return await copyOutput(titleLines(items,ratings.checked),amount(items.length)+' copied in order.');
-      if(b===imdb)return await sendToImdb(items,ratings.checked);
+      if(b===imdb)return sendToImdb();
       downloadFile(name+'.csv',listCsv(items,$('csvStyle').value),'text/csv;charset=utf-8');
     }catch(e){status.textContent=e.message}
   };
