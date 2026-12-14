@@ -12,12 +12,12 @@
 <link rel="preconnect" href="https://live.metahub.space">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&amp;family=DM+Sans:wght@400;500;600;700;800;900;1000&amp;display=swap">
-<link rel="stylesheet" href="style.css?v=7">
-<script defer src="catalog/front.js?v=7"></script>
-<script defer src="merge.js?v=7"></script>
-<script defer src="lists.js?v=7"></script>
-<script defer src="navigation.js?v=7"></script>
-<script defer src="app.js?v=7"></script>
+<link rel="stylesheet" href="style.css?v=8">
+<script defer src="catalog/front.js?v=8"></script>
+<script defer src="merge.js?v=8"></script>
+<script defer src="lists.js?v=8"></script>
+<script defer src="navigation.js?v=8"></script>
+<script defer src="app.js?v=8"></script>
 <template id="catalogFiles">
 <script src="films.js?v=3"></script>
 <script src="catalog/films00.js"></script>
@@ -44,8 +44,8 @@
 <script src="catalog/scores1.js"></script>
 <script src="catalog/scores2.js"></script>
 </template>
-<script defer src="finish.js?v=7"></script>
-<script defer fetchpriority="low" id="transferScript" src="transfer.js?v=7"></script>
+<script defer src="finish.js?v=8"></script>
+<script defer fetchpriority="low" id="transferScript" src="transfer.js?v=8"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
@@ -82,12 +82,7 @@
       <label class="search"><svg aria-hidden="true"><use href="#find"/></svg><input id="search" type="search" placeholder="Search films" autocomplete="off" aria-label="Search by title or director"><kbd>/</kbd></label>
     </div>
     <button id="settings" title="Settings" aria-label="Settings" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#gear"/></svg></button>
-    <div id="panel" data-section="years" hidden role="region" aria-label="Years, categories and filters">
-      <div class="menuSections" role="group" aria-label="Browse options">
-        <button data-section="years" aria-pressed="true">Year</button>
-        <button data-section="categories" aria-pressed="false">Categories</button>
-        <button data-section="refine" aria-pressed="false">Filters<span id="filterTotal"></span></button>
-      </div>
+    <div id="panel" hidden role="region" aria-label="Years, categories and filters">
       <div class="menuBody">
         <section class="years">
           <div class="row"><h2>Release year</h2>

@@ -2,12 +2,12 @@
 
 [Open the movie grid](https://marcusjmccarty.github.io/marquee-2026/)
 
-The homepage shows five posters across on desktop. Open **All Years** to choose a release year, browse by category, sort the grid or combine filters. Search finds titles, alternate titles and directors. Press `/` to focus search.
+The homepage shows five posters across on desktop. Open **All Years** to choose a year on the left. Categories and sorting are at the upper right, with filters below them. The banner and poster controls follow the same order, Watchlist, Watched and the active list. Search finds titles, alternate titles and directors. Press `/` to focus search.
 
 - The **gear** opens Settings. The default catalog includes 31,564 films with production credits in the United States, including international co-productions. Select **All films** for the worldwide catalog. This setting applies to the main grid. **Add films** returns there with your list active. Your saved films always stay accessible.
 - The **star** adds to the active list. The single list menu in the banner shows the active name, or **My List** if you have no lists. Select a name to send stars there, choose **Open** to visit a list, or use **New list** or **View all lists**. Opening a list also makes it active. With no lists yet, the first star asks for a name and adds the movie. Tap the star again to remove the film from that list. Rated and reviewed films have a confirmation step. Earlier rankings are preserved as an editable **Saved picks** list.
 - The **bookmark** saves to Watchlist and the **eye** toggles Watched. Both work independently of the active list.
-- Choose **View all lists** to manage your lists. Drag a poster or use the yellow number to set a position. On touchscreens, drag the number. **Rate & review** adds a note and an optional score from 0.5 to 10. The left half of each star gives half a point. Arrow keys work too. Open a poster to review the same movie separately in another list.
+- Choose **View all lists** to manage your lists. Drag a poster or use the yellow number to set a position. On touchscreens, drag the number. In a ranked list, the number sits at the top left and the release date moves to the bottom left. **Rate & review** adds a note and an optional score from 0.5 to 10. The left half of each star gives half a point. Arrow keys work too. Open a poster to review the same movie separately in another list.
 - Each view and each individual list remembers its search, filters, ordering and scroll position. Browser Back, Forward and reload work too. **All Years** opens the filters. **Clear all** resets the current view.
 - Lists, ratings, reviews, settings and browsing state stay in the current browser profile for this site. Opening a local file and visiting the hosted site use separate storage. Clearing site data removes these records.
 
@@ -33,8 +33,10 @@ The 2026 theaters filter retains the original US and Canadian calendar and its r
 
 GitHub Pages publishes the root of main without a build. Run `node check.cjs` to check data integrity and syntax. With jsdom available, run `node test-ui.cjs`, `node test-navigation.cjs` and `node test-transfer.cjs` to exercise the interface and navigation without loading external posters.
 
-The first screen uses a small set of real rows from both default views. The browser starts the remaining catalog scripts in parallel after the initial grid, then processes them in order. The app preserves the displayed posters when the full catalog is ready. Search and saved views that need additional records wait for the full catalog.
+The first screen renders 15 real films and adds more rows as the reader scrolls. On the hosted site, browsers with gzip streaming support fetch pre-ranked compressed files from catalog/fast in parallel. The default American catalog uses 2.68 MB of compressed film data. The other 3.35 MB loads on demand for worldwide browsing, saved items outside the US set, global charts in saved views and file transfers. Content hashes let the browser reuse unchanged files. Existing posters stay in place as data arrives. Opening index.html locally, an unsupported browser or a failed compressed download uses the original catalog scripts.
 
-After changing the movie data or catalog merge, run **node build-front.cjs** to refresh catalog/front.js. Run **node build-front.cjs --check** to verify the starter rows are in sync. Bump the asset versions in index.html on deployment when changing these assets.
+With Node 22 or newer and jsdom, run **node test-fast.cjs** to check the compressed HTTP loader against the source records, their order, saved films and the transition between scopes.
+
+After changing the movie data or catalog merge, run **node build-front.cjs** to refresh catalog/front.js and its compressed files in catalog/fast. Publish the generated files alongside the code. Run **node build-front.cjs --check** to verify the starter rows are in sync. Bump the asset versions in index.html on deployment when changing these assets.
 
 The numbered catalog scripts contain tuples of TMDB ID, title, date, poster basename, IMDb numeric string, popularity, worldwide gross, runtime in minutes, genre bit mask, director, IMDb rating in tenths, rating count and optional alternate title. The first file defines the genre order. The original calendar remains in films.js. The join in merge.js preserves the original watchlist keys and uses IDs for other titles. When replacing the snapshot, update the script list, file count, production-country keys and coverage notes together.

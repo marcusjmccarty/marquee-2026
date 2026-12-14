@@ -8,7 +8,7 @@ w.localStorage.setItem('marquee26-watch',JSON.stringify(['The Odyssey']));
 const runScript=script=>require('vm').runInContext(fs.readFileSync(script.getAttribute('src').split('?')[0],'utf8'),dom.getInternalVMContext());
 for(const script of d.querySelectorAll('script[src]')){
   if(script.getAttribute('src').startsWith('finish.js')){
-    assert.equal(titles().length,60);
+    assert.equal(titles().length,15);
     assert.equal(q('#targetName').textContent,'My List');
     assert.equal(q('#views').querySelectorAll('button').length,4);
     act('#targetList');assert(q('#listOptions p'));assert(!q('#listPanel').hidden);
@@ -16,7 +16,7 @@ for(const script of d.querySelectorAll('script[src]')){
     const img=q('.film img');
     act('.save');assert(JSON.parse(w.localStorage.getItem('marquee26-watch')).includes('The Odyssey'));
     act('.save');assert.equal(q('.film img'),img);
-    act('#watch');assert(q('#loading'));act('#all');assert.equal(titles().length,60);
+    act('#watch');assert(q('#loading'));act('#all');assert.equal(titles().length,15);
     for(const file of q('#catalogFiles').content.querySelectorAll('script'))runScript(file);
   }
   runScript(script);
@@ -24,8 +24,8 @@ for(const script of d.querySelectorAll('script[src]')){
 console.log('First row',titles().slice(0,5),q('#status').textContent);
 assert.equal(q('#status').textContent,'31,564 films');
 assert(!q('#ranking')&&!q('#about'));assert(q('.art .stamp')&&!q('.scores .stamp'));
-assert.equal(titles().length,60);assert.equal(titles()[0],'The Shawshank Redemption');
-act('#more button');assert.equal(titles().length,120);
+assert.equal(titles().length,15);assert.equal(titles()[0],'The Shawshank Redemption');
+act('#more button');assert.equal(titles().length,75);
 act('#watch');assert.deepEqual(titles(),['The Odyssey']);act('#all');
 const original=q('.film img');
 act('.seen');assert.equal(q('.film img'),original);assert.equal(pressed('.seen'),'true');assert.equal(pressed('.star'),'false');act('#watched');assert.equal(titles().length,1);act('.seen');assert.equal(titles().length,0);act('#toast button');assert.equal(titles().length,1);
@@ -51,8 +51,7 @@ set('#order','pop');console.log('Popular',titles().slice(0,5));set('#popular','1
 act('#clear');set('#order','gross');set('#gross','1000000000');console.log('Billion',q('#apply').textContent,titles().slice(0,5));act('#clear');set('#kind','calendar');assert.equal(q('#apply').textContent,'Show 1,429 films');set('#months','1');set('#order','date');console.log('Jan',titles().slice(0,4));act('#clear');act('.open');assert.ok(q('#detail').open);act('#inside [data-seen]');act('#inside [data-save]');act('#close');assert(!q('#detail').open);
 set('#year','1888');assert(titles().includes('Roundhay Garden Scene'));act('#clear');
 act('#filters');assert(!q('#panel').hidden);
-act('button[data-section="refine"]');assert.equal(q('#panel').dataset.section,'refine');
-act('button[data-section="years"]');act('[data-year="2026"]');assert.equal(q('#yearText').textContent,'2026');act('[data-order="gross"]');act('#apply');assert.equal(titles()[0],'Spider-Man: Brand New Day');
+act('[data-year="2026"]');assert.equal(q('#yearText').textContent,'2026');act('[data-order="gross"]');act('#apply');assert.equal(titles()[0],'Spider-Man: Brand New Day');
 act('.star');act('.film:nth-child(2) .star');act('#toast button');
 assert.equal(q('#year').value,'1994');assert.equal(titles().length,1);set('#year','');
 assert.deepEqual(titles(),['The Dark Knight','The Shawshank Redemption','The Godfather','Spider-Man: Brand New Day','The Odyssey']);
@@ -61,7 +60,7 @@ act('#targetList');act('#lists');act('[data-new-list]');q('#listName').value='Be
 assert.equal(pressed('#all'),'true');assert(!q('#detail').open);assert.equal(q('#targetName').textContent,'Best of 2026');
 assert.deepEqual(qq('#views>button').map(b=>b.id),['all','watch','watched','targetList']);
 assert.deepEqual(qq('.film:first-child .actions>button').map(b=>b.className),['save','seen','star']);
-function starNamed(name){const i=titles().indexOf(name);assert(i>=0,name);act('.film:nth-child('+(i+1)+') .star')}
+function starNamed(name){if(!titles().includes(name))act('#more button');const i=titles().indexOf(name);assert(i>=0,name);act('.film:nth-child('+(i+1)+') .star')}
 starNamed('The Odyssey');act('#toast button');act('[data-add-movies]');assert.equal(pressed('#all'),'true');assert(!q('#detail').open);
 starNamed('Project Hail Mary');act('#toast button');assert.deepEqual(titles(),['The Odyssey','Project Hail Mary']);assert.equal(q('.position').textContent,'1');
 act('.review');assert.equal(qq('#stars>span').length,10);const rate=key=>q('#stars').dispatchEvent(new w.KeyboardEvent('keydown',{key}));

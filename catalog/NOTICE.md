@@ -17,3 +17,5 @@ The scores0.js through scores2.js files contain an extract of [Wikidata](https:/
 Records join by IMDb ID (P345). Review scores (P444) must name the source (P447) and scoring method (P459). For Rotten Tomatoes (Q105584) only Tomatometer (Q108403393) percentages are accepted. For Metacritic (Q150248) only Metascore (Q106515043) values out of 100 are accepted. Each source uses the latest available date (P585) through the snapshot, excluding conflicting values at the same date. The original calendar's existing scores take precedence. No audience score is substituted for a missing critic score. Movie links use P1258 and P1712 where available.
 
 The compact arrays hold Tomatometer, Metascore, Rotten Tomatoes movie slug and Metacritic movie slug, with unused trailing fields omitted. Regenerate the starter grid after updating these files.
+
+Files in catalog/fast are generated gzip-compressed JSON versions of the same catalog and scores. The fast loader retains the original storage keys and divides records by US production credits. The same sources and licenses apply to both representations.

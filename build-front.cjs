@@ -1,4 +1,4 @@
-// Generate the exact first 60 results for both scopes. IDs and ordinal
+// Generate the exact first 15 results for both scopes. IDs and ordinal
 // indices have to match the full snapshot for clicks during startup.
 'use strict';
 const fs=require('node:fs');
@@ -11,8 +11,11 @@ require('./catalog/american.js');
 const films=require('./merge.js')(window.FILMS,window.CATALOG,window.GENRES);
 const sorted=films.slice().sort((a,b)=>b.top-a.top||b.votes-a.votes||b.pop-a.pop);
 const us=sorted.filter(f=>window.AMERICAN_KEYS.has(f.key));
-const first=[...new Set([...sorted.slice(0,60),...us.slice(0,60)])];
+const first=[...new Set([...sorted.slice(0,15),...us.slice(0,15)])];
+const pack=require('./pack.cjs'),verify=process.argv.includes('--check');
+const packets={us:pack(us,'us',verify),other:pack(sorted.filter(f=>!window.AMERICAN_KEYS.has(f.key)),'other',verify)};
 const front={
+  packets,
   critics:Object.keys(window.CRITICS).length,count:films.length,american:us.length,parts:parts.length,
   years:[...new Set(films.map(f=>f.year))].sort().reverse(),
   genres:window.GENRES,

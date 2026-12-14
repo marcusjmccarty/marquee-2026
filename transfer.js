@@ -345,13 +345,13 @@ function transferHome(){
     '<p class="fine" id="formatHint"></p><button class="secondary" id="exportCsv">Download CSV</button>',false);
   const input=$('importFile'),csv=$('exportCsv');
   if(view==='watch'||view==='watched')$('exportList').value=view;
-  if(!complete){
+  if(!worldwide){
     input.disabled=csv.disabled=true;
     $('reading').textContent='Loading the movie catalog…';
-    Promise.resolve(window.catalogReady).then(()=>{
+    requestWorld().then(()=>{
       if(!input.isConnected)return;
-      input.disabled=csv.disabled=!complete;
-      $('reading').textContent=complete?'':'Reload the catalog to import or export CSV.';
+      input.disabled=csv.disabled=!worldwide;
+      $('reading').textContent=worldwide?'':'Reload the catalog to import or export CSV.';
     });
   }
   $('backup').onclick=()=>downloadFile('movie-lists-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(makeBackup(),null,2),'application/json');
