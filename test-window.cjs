@@ -33,6 +33,19 @@ for(const el of d.querySelectorAll('script[src]'))run(fs.readFileSync(el.getAttr
  assert.equal(Math.round(d.querySelector('#film-'+id).getBoundingClientRect().top),65);
  assert(d.querySelectorAll('.film').length<110);
  const before=d.querySelector('#film-'+id);
+ let idle;
+ w.requestIdleCallback=fn=>{idle=fn;return 1};
+ run('prepareNextRow(gridWindow())');
+ idle({timeRemaining:()=>12});
+ const next=run('gridWindow().end');
+ const prepared=run('gridWindow().cache.get('+next+').node');
+ assert(!prepared.isConnected);
+ // The saved anchor begins just below the sticky bar. Two rows move
+ // the viewport through that partial row and into the prepared range.
+ w.scrollY+=2*324;run('renderWindow(gridWindow())');
+ assert.equal(run('gridWindow().nodes.get('+next+')'),prepared);
+ w.scrollY-=2*324;run('renderWindow(gridWindow())');
+ delete w.requestIdleCallback;
  run('toggleSeen('+id+',false)');
  assert.equal(d.querySelector('#film-'+id),before);
  assert.equal(before.querySelector('.seen').getAttribute('aria-pressed'),'true');

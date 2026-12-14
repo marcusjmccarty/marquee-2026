@@ -141,7 +141,9 @@ function transferLookup(withNames=true){
   return transferIndex;
 }
 function matchFilms(rows){
-  const direct=rows.every(r=>byKey.has(r.key)&&!r.tmdb&&(!r.imdb||r.imdb===r.key));
+  // Most IMDb exports already use the exact catalog key. Only build the
+  // full secondary indexes when a row actually needs a different lookup.
+  const direct=rows.every(r=>!r.tmdb&&byKey.has(r.key||r.imdb)&&(!r.key||!r.imdb||r.imdb===r.key));
   const withNames=!direct&&rows.some(r=>!byKey.has(r.picked||r.key)&&!r.imdb&&!r.tmdb);
   const {imdb,tmdb,names,titles}=direct?{}:transferLookup(withNames),items=[],skips=[],unresolved=[],choices=[],keys=new Set();
   let duplicates=0,invalid=0;
@@ -149,7 +151,7 @@ function matchFilms(rows){
     const title=String(row.title||'').trim(),year=String(row.year||'');
     const id=String(row.imdb||'').toLowerCase().match(/tt\d+/)?.[0];
     const tm=String(row.tmdb||'').trim().replace(/^movie:/,'');
-    let f=byKey.get(row.picked||row.key)||(id&&imdb?.get(id))||(tm&&tmdb?.get(tm));
+    let f=byKey.get(row.picked||row.key)||(id&&(direct?byKey.get(id):imdb?.get(id)))||(tm&&tmdb?.get(tm));
     const other=/^(tv(?! movie| short| special)|series|episode|show|game|person|video game)/i.test(String(row.kind||''));
     if(!f&&row.original&&year&&!id&&!tm&&!other){
       const literal=titles.get(norm(row.original));

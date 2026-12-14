@@ -76,7 +76,27 @@ function renderWindow(state,focusIndex=null){
     state.indexOf.set(node,i);
     next={index:i,node};
   }
-  while(cache.size>columns*16)cache.delete(cache.keys().next().value);
+  while(cache.size>columns*24)cache.delete(cache.keys().next().value);
+  prepareNextRow(state);
+}
+// Parse the next row in a template during spare time. Template contents
+// are inert, so this doesn't trigger extra poster downloads.
+function prepareNextRow(state){
+  if(!window.requestIdleCallback||state.idle||state.end>=shown)return;
+  state.idle=requestIdleCallback(deadline=>{
+    state.idle=0;
+    if(deadline.timeRemaining()<3||state!==gridWindow()||document.hidden)return;
+    const {end,columns,cache,nodes,template}=state;
+    const indices=[],html=[];
+    for(let i=end;i<Math.min(end+columns,shown);i++){
+      if(nodes.has(i)||cache.has(i))continue;
+      indices.push(i);
+      html.push(card(results[i],false,i+1));
+    }
+    if(!indices.length)return;
+    template.innerHTML=html.join('');
+    indices.forEach((i,j)=>cache.set(i,{node:template.content.children[j],version:actionVersion}));
+  });
 }
 function sizeWindow(state){
   const {grid,nodes}=state,style=getComputedStyle(grid);

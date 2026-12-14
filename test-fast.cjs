@@ -67,6 +67,22 @@ assert.equal(w.earlyCatalog,undefined);
     assert.equal(run('results.map(f=>f.n).join()'),run("charts().sorted("+JSON.stringify(order)+").filter(f=>f.genre?.split(', ').includes('Action')).map(f=>f.n).join()"),order);
   }
   run("clear();$('order').value='top';update()");
+  // All optimized orders must agree with a full sort including ties.
+  for(const order of ['alpha','i','m','r','date','latest','gross','pop','top']){
+    const expected=run("marketCatalog.slice().sort((a,b)=>compare('"+order+"',true)(a,b)||a.n-b.n)");
+    assert.equal(run("charts().sorted('"+order+"').map(f=>f.n).join()"),expected.map(f=>f.n).join(),order);
+    const popular=new Set(run("charts().sorted('pop').slice(0,100)"));
+    run("$('popular').value='100';$('order').value='"+order+"';update()");
+    assert.equal(run("results.map(f=>f.n).join()"),expected.filter(f=>popular.has(f)).map(f=>f.n).join(),order+' limited');
+  }
+  run("clear();$('genre').value='Drama';$('order').value='date';$('popular').value='100';update()");
+  for(const query of ['th','the','the god','the go','the','the godfather']){
+    run("$('search').value="+JSON.stringify(query)+";update()");
+    const cached=run('results.map(f=>f.n).join()');
+    run('lastSearch=null;update()');
+    assert.equal(run('results.map(f=>f.n).join()'),cached,query);
+  }
+  run("clear();$('order').value='top';update()");
 
   run("$('year').value='2026';$('months').value='2';$('order').value='date';update()");
   assert(run("results.some(f=>f.id==='tt4357198')&&results.every(f=>(f.opening||f.d).startsWith('2026-02'))"));

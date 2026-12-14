@@ -5,7 +5,8 @@ const fs=require('node:fs');
 const sources=['catalog/front.js','lists.js','navigation.js','menus.js','grid.js','app.js'];
 const raw='// Generated with node build-start.cjs. Edit the individual source files.\n'+
   sources.map(file=>fs.readFileSync(file,'utf8').trimEnd()).join('\n;\n')+'\n';
-const output=require('esbuild').transformSync(raw,{minifyWhitespace:true,minifySyntax:true,minifyIdentifiers:false,target:'es2020'}).code;
+// A classic script retains its global API for finish.js and transfer.js.
+const output=require('esbuild').transformSync(raw,{minify:true,target:'es2020'}).code;
 // Only request the visible row, with the exact same URL and policy as the image.
 const heroData={};require('node:vm').runInNewContext(fs.readFileSync('catalog/front.js','utf8'),{window:heroData});
 const hero=heroData.FRONT.films.slice(0,5).map(f=>f.p);

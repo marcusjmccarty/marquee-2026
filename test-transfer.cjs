@@ -21,6 +21,8 @@ const imdb='Position,Const,Description,Title,Year,IMDb Rating,Your Rating,Title 
  '5,tt0068646,,Another,1972,10,,TV Series\r\n';
 const lb='Letterboxd list export v7\r\nDate,Name,Tags,URL,Description\r\n2026-01-10,"Memories, Vol. 2",,,\r\n\r\nPosition,Name,Year,URL,Description\r\n1,The Matrix,1999,,Love this';
 const match=text=>w.matchFilms(w.parseFilmCsv(text));
+assert.equal(w.matchFilms([{imdb:'tt0068646'},{imdb:'tt0111161'}]).items.length,2);
+assert.equal(run('transferIndex'),undefined,'Known IMDb IDs should not build title or ID indexes');
 const a=match(imdb);
 assert.equal(a.items.length,2);assert.equal(a.items[0].rating,9);assert.equal(a.items[1].review,'A "classic", yes\r\nindeed');
 assert.equal(a.skips.length,2);assert.equal(a.duplicates,1);

@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const months=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const norm=s=>/^[a-z\d ]+$/i.test(s)?s.toLowerCase().replaceAll(' ',''):s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,'and').replace(/[^\p{L}\p{N}]/gu,'');
+const norm=s=>!/[&\x80-\uffff]/.test(s)?s.toLowerCase().replace(/[^a-z0-9]/g,''):s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,'and').replace(/[^\p{L}\p{N}]/gu,'');
 const icon=id=>'<svg aria-hidden="true"><use href="#'+id+'"/></svg>';
 const expanded={i:'IMDb',r:'Rotten Tomatoes',m:'Metacritic'};
 const format=(f,k)=>f[k]==null?'—':k==='i'?f.i.toFixed(1):k==='r'?f.r+'%':String(f.m);
@@ -15,7 +15,9 @@ const extraArt={'Rayavalasa':'https://feeds.abplive.com/onecms/images/uploaded-i
 const front=window.FRONT;
 const columnsAtLoad=innerWidth<=620?2:innerWidth<=760?3:innerWidth<=980?4:5;
 const posterWidth=navigator.connection?.saveData?'w185':'w342';
-const firstBatch=15;
+// Mount three rows for first paint, with a fourth row on phones. All 15
+// starter records remain searchable immediately, regardless of screen size.
+const firstBatch=Math.max(8,columnsAtLoad*3);
 let complete=false,worldwide=false,calendar=[],pendingPage=null,loadingFailed=false;
 for(const film of front.films)calendar[film.n]=film;
 const get=(k,def)=>{try{return JSON.parse(localStorage.getItem('marquee26-'+k))??def}catch{return def}};
@@ -158,13 +160,27 @@ function patchGrid(limit,format){
      gridWindows.has(grid)||limit>firstBatch||grid.childElementCount>120)return false;
   for(const entry of recentGrids.values())if(entry.grid===grid)return false;
   const count=Math.min(results.length,firstBatch);
-  const matches=new Map(),missing=[];
+  const matches=new Map(),missing=[],spares=meta.spares??=new Map();
   for(let i=0;i<count;i++){
-    const node=$('film-'+results[i].n);
+    const n=results[i].n,node=$('film-'+n);
     if(node&&node.parentNode===grid)matches.set(i,node);
-    else missing.push(i);
+    else if(spares.has(n)){
+      const cached=spares.get(n);
+      spares.delete(n);
+      if(cached.version!==actionVersion)syncCardActions(cached.node,results[i]);
+      matches.set(i,cached.node);
+    }else missing.push(i);
   }
-  if(!matches.size)return false;
+  // Backspacing often brings the exact same posters back. Keep up to two
+  // starter batches, scoped to this grid and its display format.
+  const retained=new Set(matches.values());
+  for(let node=grid.firstElementChild,next;node;node=next){
+    next=node.nextElementSibling;
+    if(retained.has(node))continue;
+    node.remove();
+    spares.set(+node.dataset.id,{node,version:meta.version});
+  }
+  while(spares.size>firstBatch*2)spares.delete(spares.keys().next().value);
   let added;
   if(missing.length){
     added=document.createElement('template');
@@ -180,7 +196,6 @@ function patchGrid(limit,format){
     if(node===cursor)cursor=cursor.nextElementSibling;
     else grid.insertBefore(node,cursor);
   }
-  while(grid.childElementCount>count)grid.lastElementChild.remove();
   meta.version=actionVersion;
   shown=count;
   $('more').hidden=shown===results.length;
@@ -212,11 +227,12 @@ $('more').innerHTML='<button>Load more films</button>';
 $('more').onclick=()=>loadMore();
 const collator=new Intl.Collator('en',{sensitivity:'base'});
 const byName=(a,b)=>a.alpha!=null&&b.alpha!=null?a.alpha-b.alpha:collator.compare(a.t,b.t);
-const byDay=(a,b)=>a.d.localeCompare(b.d)||Number(b.k==='Wide')-Number(a.k==='Wide')||b.gross-a.gross;
+const dateOrder=(a,b)=>a<b?-1:a>b?1:0;
+const byDay=(a,b)=>dateOrder(a.d,b.d)||Number(b.k==='Wide')-Number(a.k==='Wide')||b.gross-a.gross;
 const byTop=(a,b)=>b.top-a.top||b.votes-a.votes||b.pop-a.pop;
 const byPop=(a,b)=>b.pop-a.pop||b.votes-a.votes;
 const firstUS=new Set(front.keys);
-let allCatalog=front.films.slice(0,firstBatch),usCatalog=front.films.filter(f=>firstUS.has(f.key));
+let allCatalog=front.films.slice(0,15),usCatalog=front.films.filter(f=>firstUS.has(f.key));
 let marketCatalog=front.films.filter(f=>firstUS.has(f.key)||f.opening);
 const scopes=[['us','US catalog','American productions and films released in US theaters'],
   ['american','American productions only','US productions and co-productions'],
@@ -246,10 +262,28 @@ function charts(personal=false,openings=false){
     let yearRows;
     const yearOrders=new Map();
     chartCache.set(source,{
+      ready(year,sort){
+        return sort==='top'||(year?yearOrders.has(year+'-'+sort):orders.has(sort));
+      },
       sorted(sort){
         if(!orders.has(sort)){
-          const compareFilms=compare(sort,usDates);
-          orders.set(sort,source.slice().sort((a,b)=>compareFilms(a,b)||a.n-b.n));
+          // Packed films already have a unique worldwide alphabetical rank.
+          if(sort==='alpha'&&source.length>5000&&source[0].alpha!=null){
+            const slots=new Array(front.count);
+            for(const f of source)slots[f.alpha]=f;
+            orders.set(sort,slots.filter(Boolean));
+          }else if(sort==='i'||sort==='m'||sort==='r'){
+            // Stable score buckets preserve popularity and ID tie-breaks.
+            const buckets=Array.from({length:102},()=>[]);
+            for(const f of this.sorted('pop')){
+              const value=f[sort];
+              buckets[value==null?101:100-Math.round(sort==='i'?value*10:value)].push(f);
+            }
+            orders.set(sort,[].concat(...buckets));
+          }else{
+            const compareFilms=compare(sort,usDates);
+            orders.set(sort,source.slice().sort((a,b)=>compareFilms(a,b)||a.n-b.n));
+          }
         }
         return orders.get(sort);
       },
@@ -303,11 +337,14 @@ function compare(sort,usDates=useUSDates()){
   if(sort==='pop')return byPop;
   if(sort==='date'||sort==='latest'){
     const sign=sort==='date'?1:-1;
-    if(usDates)return (a,b)=>sign*(a.opening||a.d).localeCompare(b.opening||b.d)||byDay(a,b);
+    if(usDates)return (a,b)=>sign*dateOrder(a.opening||a.d,b.opening||b.d)||byDay(a,b);
     return (a,b)=>sign*byDay(a,b);
   }
   if(sort==='alpha')return byName;
-  return (a,b)=>(b[sort]??-1)-(a[sort]??-1)||byPop(a,b);
+  if(sort==='gross')return (a,b)=>b.gross-a.gross||byPop(a,b);
+  if(sort==='i')return (a,b)=>(b.i??-1)-(a.i??-1)||byPop(a,b);
+  if(sort==='r')return (a,b)=>(b.r??-1)-(a.r??-1)||byPop(a,b);
+  return (a,b)=>(b.m??-1)-(a.m??-1)||byPop(a,b);
 }
 function counts(){
   for(const [id,value] of [['count',saved.size],['seenCount',seen.size]]){
@@ -323,7 +360,7 @@ function hasGenre(f,genre){
 }
 function searchable(f){
   if(f.find==null){
-    const title=f.normalTitle??=norm(f.t),alt=norm(f.alt||''),director=norm(f.a||'');
+    const title=f.normalTitle??=norm(f.t),alt=f.alt?norm(f.alt):'',director=f.a?norm(f.a):'';
     const openingYear=f.opening?.slice(0,4);
     f.find=[title+f.year,alt&&alt+f.year,openingYear&&openingYear!==f.year?title+openingYear:'',
       title+director,director+f.year,f.id||''].join('|');
@@ -332,13 +369,16 @@ function searchable(f){
 }
 let lastSearch=null;
 function exactFirst(films,search){
-  const exact=[],others=[];
-  for(const film of films){
+  let exact,others;
+  for(let i=0;i<films.length;i++){
+    const film=films[i];
     const t=film.normalTitle??=norm(film.t);
-    if(t===search||t.length+4===search.length&&t+film.year===search||film.id===search)exact.push(film);
-    else others.push(film);
+    if(t===search||t.length+4===search.length&&t+film.year===search||film.id===search){
+      if(!exact){exact=[];others=films.slice(0,i)}
+      exact.push(film);
+    }else if(others)others.push(film);
   }
-  return exact.concat(others);
+  return exact?exact.concat(others):films;
 }
 function searchHint(){
   $('search').placeholder=window.innerWidth<=465?'Search':view==='lists'?'Search lists':'Search films';
@@ -403,12 +443,10 @@ function render(keepPosition=false,state=null){
     if(keepPosition)scrollToState(state);
     return;
   }
-  entries=new Map();
-  if(inList())currentList().items.forEach((item,i)=>entries.set(item.key,{...item,number:i+1}));
-  const list=inList()?[...entries.keys()].filter(key=>byKey.has(key)):view==='watched'?[...seen]:view==='watch'?[...saved]:null;
-  const personalKeys=inList()?[...entries.keys()]:list;
+  entries=inList()?indexList(currentList()):new Map();
+  const list=inList()?[...entries.keys()]:view==='watched'?[...seen]:view==='watch'?[...saved]:null;
   const needWorld=!worldwide&&(view==='all'?(scope==='all'||acrossAll())&&complete:
-    personalKeys.some(k=>!byKey.has(k)));
+    list.some(k=>!byKey.has(k)));
   // An unfiltered saved position within the starter rows can be restored now.
   const deep=!complete&&view==='all'&&state?.y&&(!state.anchor||state.shown>discovery().length||
     !discovery().includes(byKey.get(state.anchor)));
@@ -429,18 +467,35 @@ function render(keepPosition=false,state=null){
   }
   const chart=list?null:charts(false,!!kind);
   const order=sort==='best'?'top':sort;
-  const filteredOrder=!!(filterCount||search)&&order!=='top';
-  const sourceOrder=filteredOrder?'top':order;
+  // With only a popularity limit, the selected set is already known.
+  // For other filters reuse a sorted chart when one is available.
+  const popOnly=!list&&popular&&filterCount===1&&!search;
+  const filteredOrder=!list&&(filterCount||search)&&!chart.ready(year,order);
+  const sourceOrder=popOnly?'pop':filteredOrder?'top':order;
   const searchId=/^tt\d{6,12}$/.test(search);
   const matches=f=>searchId?f.id===search:searchable(f).includes(search);
   const source=list?list.map(key=>byKey.get(key)).filter(Boolean):
     year?chart.inYear(year,sourceOrder):chart.sorted(sourceOrder);
-  // While typing, a longer query can only narrow the previous set. Save
-  // the original ordering before lifting exact title matches to the top.
   const localDates=useUSDates();
   const simple=!filterCount&&!list;
-  const candidates=simple&&search&&!searchId&&lastSearch?.source===source&&search.startsWith(lastSearch.query)?lastSearch.rows:source;
-  results=simple?search?candidates.filter(matches):source:source.filter(f=>{
+  // Keep a short history before applying limits and exact-title promotion.
+  // A longer query can filter those rows without repeating filters or sorts.
+  // A new scope, date source, filter or affected collection resets the cache.
+  let prefix=null;
+  if(!list&&search&&!searchId){
+    const key=[order,month,genre,period,minGross,rated,unlisted,unseen,
+      unlisted||unseen?actionVersion:0].join('|');
+    if(lastSearch?.source!==source||lastSearch.key!==key)lastSearch={source,key,queries:new Map()};
+    for(const query of lastSearch.queries.keys()){
+      if(search.startsWith(query)&&(!prefix||query.length>prefix.length))prefix=query;
+    }
+  }else lastSearch=null;
+  if(prefix){
+    const prior=lastSearch.queries.get(prefix);
+    results=prefix===search?prior:prior.filter(matches);
+  }else if(popOnly)results=source.slice(0,popular);
+  else if(simple)results=search?source.filter(matches):source;
+  else results=source.filter(f=>{
     const date=kind?f.opening:localDates&&f.opening||f.d;
     if(list&&(!date||year&&!date.startsWith(year)))return false;
     if(month&&+date.slice(5,7)!==month)return false;
@@ -452,19 +507,23 @@ function render(keepPosition=false,state=null){
     if(rated&&rated!=='all'&&!(f[rated]>={i:7,r:80,m:75}[rated]))return false;
     return !search||matches(f);
   });
-  lastSearch=simple&&search?{source,query:search,rows:results}:null;
   // Limits describe the current selection. They should never replace a
   // year, silently change the user's ranking, or sort the catalog in place.
-  if(!isOrdered()&&(list||filteredOrder)){
+  if(!isOrdered()&&!prefix&&(list||(popOnly?order!=='pop':filteredOrder))){
     const cmp=compare(sort);
     results.sort(list?cmp:(a,b)=>cmp(a,b)||a.n-b.n);
+  }
+  if(lastSearch&&prefix!==search){
+    const cache=lastSearch.queries;
+    if(cache.size>=8)cache.delete(cache.keys().next().value);
+    cache.set(search,results);
   }
   if(popular&&results.length>popular){
     if(sort==='pop')results=results.slice(0,popular);
     else{
-      const ranked=!list?(year?chart.inYear(year,'pop'):chart.sorted('pop')):null;
+      const ranked=!list&&results.length>source.length/6?(year?chart.inYear(year,'pop'):chart.sorted('pop')):null;
       const keep=new Set();
-      if(ranked&&results.length>ranked.length/6){
+      if(ranked){
         const eligible=new Set(results);
         for(const film of ranked){
           if(eligible.has(film))keep.add(film);
@@ -490,7 +549,7 @@ function render(keepPosition=false,state=null){
   $('apply').textContent='Show '+total;
   $('apply').title=view==='watch'?'Watchlist':view==='watched'?'Watched':inList()?currentList().name:'All films';
   let limit=state?.y?state.shown||0:0;
-  if(state?.anchor)limit=Math.max(limit,results.findIndex(f=>f.key===state.anchor)+1);
+  if(state?.anchor)limit=Math.max(limit,results.indexOf(byKey.get(state.anchor))+1);
   shown=0;
   $('main').classList.toggle('ranked',isOrdered());
   const format=gridFormat();
@@ -582,7 +641,7 @@ function save(n){
   const removed=view==='watch'&&!saved.has(f.key);
   if(removed)render(true);
   else refreshCard(f,'save');
-  if($('detail').open)openFilm(n);
+  if($('detail').open)syncDetailAction('save',n,saveText(f));
   $('status').textContent=f.t+(saved.has(f.key)?' saved':' removed');
   if(removed&&stored&&!$('detail').open)tell('Removed from Watchlist · '+f.t,'Undo',()=>{
     if(saved.has(f.key))return;
@@ -600,9 +659,14 @@ function toggleSeen(n,notify=true){
   counts();
   if(view==='watched'||$('unseen').checked)render(true);
   else refreshCard(f,'seen');
-  if($('detail').open)openFilm(n);
+  if($('detail').open)syncDetailAction('seen',n,seenText(f));
   if(!stored)tell('Browser storage is unavailable. Changes last until reload.');
   else if(notify&&!$('detail').open)tell((watched?'Watched · ':'Unwatched · ')+f.t,'Undo',()=>toggleSeen(n,false));
+}
+function syncDetailAction(kind,n,label){
+  // Keep the poster, reviews and dialog scroll position intact.
+  const button=$('inside').querySelector('[data-'+kind+'="'+n+'"]');
+  if(button)button.lastChild.textContent=label;
 }
 function editPosition(n){
   const f=calendar[n],rank=orderNumber(f);
@@ -631,13 +695,21 @@ function openFilm(n){
  const ratings=Object.keys(expanded).map(k=>'<a target="_blank" rel="noopener noreferrer" href="'+esc(links[k])+'">'+badge(f,k)+expanded[k]+'<strong>'+format(f,k)+'</strong>'+(f[k]!=null&&k!=='r'?'<small>/ '+(k==='i'?10:100)+'</small>':'')+'</a>').join('');
  const detail=[f.a,f.runtime].filter(Boolean).map(esc).join(' · ');
  const tag=useUSDates()&&f.opening?'US theatrical opening':{Wide:'Wide release',Limited:'Limited release',Event:'Special engagement',Reissue:'Reissue',Carryover:'Played in 2026'}[f.k]||'';
- show('<div class="details">'+poster(f,true)+'<div class="desc"><div class="eyebrow">'+(displayedDate(f)>'2026-12-13'?'Upcoming · ':'')+fullDate(f)+'</div><h2 id="dt">'+esc(f.t)+'</h2>'+(tag?'<p>'+tag+'</p>':'')+(detail?'<p>'+detail+'</p>':'')+(f.genre?'<p>'+esc(f.genre)+'</p>':'')+(f.gross?'<p>Worldwide gross · '+dollars.format(f.gross)+'</p>':'')+'<div class="ratings">'+ratings+'</div><button class="secondary" data-save="'+n+'">'+icon('mark')+saveText(f)+'</button><button class="secondary" data-seen="'+n+'">'+icon('eye')+seenText(f)+'</button><button class="primary" data-star="'+n+'">'+icon('star')+esc(starText(f))+'</button><button class="secondary" data-to-list="'+n+'">'+icon('listIcon')+'Rate &amp; review</button></div></div>');
+ const reviews=filmReviews(f);
+ show('<div class="details">'+poster(f,true)+'<div class="desc"><div class="eyebrow">'+(displayedDate(f)>'2026-12-13'?'Upcoming · ':'')+fullDate(f)+'</div><h2 id="dt">'+esc(f.t)+'</h2>'+reviews.jump+(tag?'<p>'+tag+'</p>':'')+(detail?'<p>'+detail+'</p>':'')+(f.genre?'<p>'+esc(f.genre)+'</p>':'')+(f.gross?'<p>Worldwide gross · '+dollars.format(f.gross)+'</p>':'')+'<div class="ratings">'+ratings+'</div><button class="secondary" data-save="'+n+'">'+icon('mark')+saveText(f)+'</button><button class="secondary" data-seen="'+n+'">'+icon('eye')+seenText(f)+'</button><button class="primary" data-star="'+n+'">'+icon('star')+esc(starText(f))+'</button>'+reviews.action+'</div></div>'+reviews.sections);
+ if(reviews.sections){
+   $('jumpReviews').onclick=()=>{
+     $('reviewTitle').focus({preventScroll:true});
+     $('reviewTitle').scrollIntoView({block:'start'});
+   };
+   $('inside').querySelector('.doneReading').onclick=()=>$('detail').close();
+ }
  if(preview){const art=$('inside').querySelector('.art');art.style.backgroundImage='url('+JSON.stringify(preview)+')';art.style.backgroundSize='cover'}
 }
 function about(){
  const link=(url,t)=>'<a href="'+url+'" rel="noopener noreferrer" target="_blank">'+t+'</a>';
  show('<div class="copy"><h2 id="dt">About the films</h2>'+
-   '<p>Tap the eye to mark a film watched or the bookmark to save it for later. Tap Watchlist or Watched to filter the grid. Tap again to turn it off. The year label clears search and filters. Poster stars save to the named list in the banner. Tap its name to see the ranking or use the arrow to switch lists. Drag films or tap a yellow number to change their order. Choose Rate &amp; review for a score in half-star steps. Lists are stored in this browser. Use Import / Export in the list menu to paste a public link, share a ranking or save a full backup.</p>'+
+   '<p>Tap the eye to mark a film watched or the bookmark to save it for later. Tap Watchlist or Watched to filter the grid. Tap again to turn it off. The year label clears search and filters. Poster stars save to the named list in the banner. Tap its name to see the ranking or use the arrow to switch lists. Drag films or tap a yellow number to change their order. Choose Rate &amp; review for a score in half-star steps. Open a poster to see your reviews or choose Read review in a ranking to read one in full. Lists are stored in this browser. Use Import / Export in the list menu to paste a public link, share a ranking or save a full backup.</p>'+
    '<h3>How the lists work</h3>'+
    '<p>Top rated uses IMDb scores with a starting weight of 25,000 votes at 6.5. That limits the effect of small samples. Top 250 applies the same calculation to the films matching your filters. This is an independent ranking.</p>'+
    '<p>Most popular uses TMDB’s December 13, 2026 popularity snapshot. Box office uses reported worldwide grosses in US dollars, without inflation adjustments. Films without figures appear last. Open a poster for the full date and scores.</p>'+
@@ -852,7 +924,8 @@ document.addEventListener('click',e=>{
   if('exportList' in data)openTransfers('','export');
   if('formats' in data){$('kind').value='';update()}
   if('list' in data)openList(data.list);
-  if('toList' in data)reviewFilm(+data.toList);
+  if('readReview' in data)readReview(+data.readReview);
+  if('toList' in data)reviewFilm(+data.toList,false,data.reviewList);
   if('review' in data)reviewFilm(+data.review,true);
   if('addMovies' in data)browseForList();
   if('star' in data)toggleStar(+data.star);

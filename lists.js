@@ -1,7 +1,19 @@
 'use strict';
 // A visible ranking and the destination of poster stars always agree.
 let collections=[],selectedListId=null,activeId=null;
-let entries=new Map(),starred=new Set(),actionVersion=0;
+let entries=new Map(),starred=new Map(),actionVersion=0;
+// List writes replace the items array. Keep a single lookup for poster
+// stars, reviews, and rank numbers for as long as that array is in use.
+const listIndexes=new WeakMap();
+function indexList(list){
+  let index=listIndexes.get(list.items);
+  if(!index){
+    index=new Map();
+    list.items.forEach((item,i)=>index.set(item.key,{...item,number:i+1}));
+    listIndexes.set(list.items,index);
+  }
+  return index;
+}
 const inList=()=>view==='list';
 const isOrdered=inList;
 const currentList=()=>collections.find(list=>list.id===selectedListId);
@@ -13,7 +25,7 @@ function activateList(id,persist=true){
   actionVersion++;
   activeCollection=collections.find(l=>l.id===id)||collections[0]||null;
   activeId=activeCollection?.id||null;
-  starred=new Set(activeList()?.items.map(i=>i.key));
+  starred=activeCollection?indexList(activeCollection):new Map();
   if(persist)put('activeList',activeId);
   syncListLabel();
 }
@@ -112,7 +124,7 @@ function loadTransfers(){
   if(typeof transferHome==='function')return Promise.resolve();
   if(!transferLoader)transferLoader=new Promise((resolve,reject)=>{
     const el=document.createElement('script');
-    el.src='transfer.js?v=16';
+    el.src='transfer.js?v=22';
     el.fetchPriority='low';
     el.onload=resolve;
     el.onerror=()=>{transferLoader=null;el.remove();reject(Error('Transfer tools unavailable.'))};
@@ -190,9 +202,8 @@ function setTarget(id){
 function toggleStar(n){
   const f=calendar[n],l=activeList();
   if(!l)return filmListForm(false,{film:f});
-  const index=l.items.findIndex(item=>item.key===f.key);
-  if(index>=0){
-    const item=l.items[index];
+  const item=starred.get(f.key);
+  if(item){
     if(item.review||item.rating){
       show('<div class="copy entry"><h2 id="dt">Remove '+esc(f.t)+'?</h2><p>This also removes your review or rating from '+esc(l.name)+'.</p><button class="primary" id="keepFilm">Keep film</button><button class="remove" id="confirmRemove">Remove from list</button></div>');
       $('keepFilm').onclick=()=>$('detail').close();
@@ -259,12 +270,54 @@ function listHeading(){
   const l=currentList();
   return '<div class="listHead"><button class="muted" data-view="lists">'+icon('listIcon')+'All lists</button><h2>'+esc(l.name)+'</h2><button class="tool addTo" data-add-movies>'+icon('plus')+'Add films</button><button class="reset" data-export-list>Export</button><button class="reset" data-edit-list>Edit list</button></div>';
 }
+function reviewScore(item){
+  return item.rating?'<b class="reviewScore" aria-label="My rating: '+item.rating+' out of 10">'+icon('star')+item.rating+'<small>/10</small></b>':'';
+}
 function listNote(f){
   const item=entries.get(f.key);
   if(!item)return '';
-  const score=item.rating?'<b>'+item.rating+'/10</b> ':'';
-  return '<button class="review" data-review="'+f.n+'" aria-label="Review '+esc(f.t)+'">'+
-    (score||item.review?'<span>'+score+esc(item.review||'Edit review')+'</span>':icon('plus')+'Rate &amp; review')+'</button>';
+  const written=!!item.review?.trim();
+  const action=written?'Read review':item.rating?'Write review':'Rate & review';
+  const label=action+' for '+f.t+(item.rating?', rated '+item.rating+' out of 10':'');
+  // Bound the preview even when importing book-length notes into a large ranking.
+  const excerpt=written?item.review.slice(0,240).trim().replace(/\s+/g,' '):'';
+  return '<button class="review" '+(written?'data-read-review':'data-review')+'="'+f.n+'" aria-haspopup="dialog" aria-label="'+esc(label)+'">'+
+    '<span class="reviewLine">'+(reviewScore(item)||(!written?icon('plus'):''))+'<span class="reviewAction">'+esc(action)+'</span></span>'+
+    (written?'<span class="reviewExcerpt" dir="auto">'+esc(excerpt)+'</span>':'')+'</button>';
+}
+// The ranked card opens just its own review. Film details also show reviews
+// from other lists, with each edit action bound to the corresponding list.
+function reviewSection(f,list,item,reader=false){
+  return '<section class="reviewSection" aria-label="My review in '+esc(list.name)+'">'+
+    '<div class="reviewLine">'+reviewScore(item)+'<span class="reviewList">'+esc(list.name)+'</span>'+
+    '<button class="editReview" data-to-list="'+f.n+'" data-review-list="'+esc(list.id)+'">Edit review</button></div>'+
+    '<div class="reviewText" dir="auto"'+(reader?' tabindex="0" role="region" aria-label="Review text"':'')+'>'+esc(item.review)+'</div></section>';
+}
+function readReview(n){
+  const f=calendar[n],list=currentList(),item=entries.get(f.key);
+  if(!list||!item?.review)return;
+  show('<div class="reviewReader"><div class="reviewHeading">'+poster(f,true,false,true)+
+    '<div><div class="eyebrow">My review · '+esc(f.year)+'</div><h2 id="dt">'+esc(f.t)+'</h2></div></div>'+
+    reviewSection(f,list,item,true)+'</div>');
+  $('inside').querySelector('.reviewText').focus({preventScroll:true});
+}
+function filmReviews(f){
+  const reviews=[];
+  let hasCurrent=false;
+  for(const list of collections){
+    const item=indexList(list).get(f.key);
+    if(!item?.review?.trim())continue;
+    const section=reviewSection(f,list,item);
+    if(list.id===activeId){
+      hasCurrent=true;
+      reviews.unshift(section);
+    }else reviews.push(section);
+  }
+  const sections=reviews.length?'<div class="filmReviews"><h3 id="reviewTitle" tabindex="-1">'+(reviews.length>1?'My reviews':'My review')+'</h3>'+reviews.join('')+
+    '<button class="doneReading">Done</button></div>':'';
+  const jump=reviews.length?'<button id="jumpReviews">'+(reviews.length>1?'Read my reviews ('+reviews.length+')':'Read my review')+'</button>':'';
+  const action=hasCurrent?'':'<button class="secondary" data-to-list="'+f.n+'">'+icon('listIcon')+'Rate &amp; review</button>';
+  return {action,jump,sections};
 }
 function openList(id){
   switchView('list',id);
@@ -275,7 +328,22 @@ function changeListPosition(n,to,focus){
   if(!from||!Number.isInteger(to)||to<1||to>items.length)return;
   items.splice(to-1,0,items.splice(from-1,1)[0]);
   if(!replaceList({...l,items}))return;
-  render(true);
+  // Reorder mounted posters directly when all ranks in the move are
+  // visible. Filtered lists and jumps outside the loaded rows rebuild.
+  const node=$('film-'+n),grid=node?.parentElement;
+  if(grid&&results.length===items.length&&Math.max(from,to)<=shown){
+    entries=starred;
+    const destination=grid.children[to-1];
+    grid.insertBefore(node,from<to?destination.nextElementSibling:destination);
+    results.splice(to-1,0,results.splice(from-1,1)[0]);
+    for(let i=Math.min(from,to)-1;i<Math.max(from,to);i++){
+      const button=grid.children[i].querySelector('.position');
+      button.querySelector('span').textContent=i+1;
+      button.setAttribute('aria-label','Change rank of '+results[i].t+', currently '+(i+1));
+    }
+    gridMeta.get(grid).list=currentList();
+    scheduleSave();
+  }else render(true);
   if(focus){
     const index=results.indexOf(calendar[n]);
     if(index>=shown)loadMore(index+1);
@@ -335,10 +403,10 @@ function browseForList(){
   switchView('all');
   tell('Star films to add to '+l.name,'View list',()=>openList(l.id));
 }
-function reviewFilm(n,direct=false){
+function reviewFilm(n,direct=false,listId){
   const f=calendar[n];
-  const target=currentList()||activeList();
-  const options=collections.map(l=>'<option value="'+esc(l.id)+'" '+(target?.id===l.id?'selected':'')+'>'+esc(l.name)+(l.items.some(i=>i.key===f.key)?'  ✓':'')+'</option>').join('');
+  const target=collections.find(l=>l.id===listId)||currentList()||activeList();
+  const options=collections.map(l=>'<option value="'+esc(l.id)+'" '+(target?.id===l.id?'selected':'')+'>'+esc(l.name)+(indexList(l).has(f.key)?'  ✓':'')+'</option>').join('');
 
   show('<form class="copy entry" id="reviewForm"><h2 id="dt">'+esc(f.t)+'</h2>'+
     '<label>List<select id="chooseList">'+options+'<option value="">+ New list</option></select></label>'+
@@ -352,7 +420,7 @@ function reviewFilm(n,direct=false){
   function loadEntry(){
     if(previous!==undefined)drafts.set(previous,{review:$('notes').value,rating:+$('rating').value});
     previous=$('chooseList').value;
-    const l=targetList(),item=l?.items.find(i=>i.key===f.key);
+    const l=targetList(),item=l&&indexList(l).get(f.key);
     const draft=drafts.get(previous)||item;
     $('listName').parentElement.hidden=!!l;
     $('listName').disabled=!!l;
@@ -380,13 +448,30 @@ function reviewFilm(n,direct=false){
     if(!targetList()&&!name)return $('listName').focus();
     const l=targetList()||listFor(name);
     const next={key:f.key,review:$('notes').value.trim(),rating:+$('rating').value};
-    const items=[...l.items],index=items.findIndex(i=>i.key===f.key);
+    const items=l.items.slice(),index=(indexList(l).get(f.key)?.number||0)-1;
     if(index<0)items.push(next);
     else items[index]=next;
+    const sameList=l===currentList()&&index>=0,previousTarget=activeId;
     if(!replaceList({...l,items}))return;
     $('detail').close();
-    if(!inList())activateList(l.id);
-    render(true);
+    // A changed note or personal rating doesn't affect membership, filters
+    // or order. Keep every poster and the user's position in the ranking.
+    if(sameList){
+      entries=starred;
+      const card=$('film-'+n),note=card?.querySelector('.review');
+      if(note){
+        const focused=note===document.activeElement;
+        note.outerHTML=listNote(f);
+        if(focused)card.querySelector('.review').focus({preventScroll:true});
+      }
+      const meta=gridMeta.get(card?.parentElement);
+      if(meta)meta.list=currentList();
+      scheduleSave();
+    }else if(!inList()){
+      if(previousTarget!==l.id)setTarget(l.id);
+      else if($('unlisted').checked&&index<0)render(true);
+      else refreshCard(f,'star');
+    }else if(l.id===selectedListId)render(true);
     tell('Saved to '+l.name,'View list',()=>openList(l.id));
   };
   $('removeEntry').onclick=()=>{

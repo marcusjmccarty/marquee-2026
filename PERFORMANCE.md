@@ -2,6 +2,25 @@
 
 The comparison uses the same browser and GitHub Pages host. The test page substitutes memory storage for both browser storage APIs, so its watched actions and sample lists do not change saved user data.
 
+## Review and catalog update
+
+These medians compare release 20 with the full review reader and catalog optimizations. Six measured runs per build alternated order after a warm-up pair on Node 26 with jsdom 26. They use local compressed responses and a simulated five-column grid. The timings include application and DOM work. They exclude live network delays, image decoding, layout and paint.
+
+| Task | Release 20 | Updated |
+| --- | ---: | ---: |
+| Save one review in a 500-film ranking with 240 posters loaded | 176.75 ms | 11.35 ms |
+| Change the sort six times with Top 100 selected | 224.40 ms | 40.30 ms |
+| Type eight queries ending in The Godfather with Drama and Oldest first selected | 135.40 ms | 40.65 ms |
+| Backspace and retype The Matrix over eight updates | 81.70 ms | 22.45 ms |
+| Cycle through nine sort orders | 291.95 ms | 178.65 ms |
+| Filter by genre six times in date order | 132.80 ms | 101.65 ms |
+| Run the first search for Matrix | 48.85 ms | 41.30 ms |
+| Scroll down 18 rows and reverse | 48.05 ms | 45.05 ms |
+| Open and close the list menu six times | 18.25 ms | 19.55 ms |
+| Initialize the US catalog from local files | 133.07 ms | 135.07 ms |
+
+Small differences in menu and catalog times varied across runs. The comparison does not establish a startup speedup. The scroll test created 90 cards instead of 100. Saving a review preserved the original poster. The tests check all 67,267 films, rank and score ties, the popularity limit, editing a review from another list and loading a row prepared during idle time.
+
 ## Shared filters, search and list controls
 
 The following measurements compare the previous published app (release 17) to the combined list control and saved-film filters. These are local Node 26 and jsdom 26 measurements of synchronous application and DOM work. They do not measure network time, image decoding, layout or frame rate. Six runs per version alternated order after a warm-up pair, with the same local compressed responses, simulated five-column grid, six saved movies and six sample lists.
